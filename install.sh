@@ -12,6 +12,7 @@ link() { # link <source> <target>
 
 link "$D/.zshrc"                    "$HOME/.zshrc"
 link "$D/.vimrc"                    "$HOME/.vimrc"
+link "$D/.config/nvim/init.lua"     "$HOME/.config/nvim/init.lua"
 link "$D/.config/git/config"        "$HOME/.config/git/config"
 link "$D/.config/git/ignore"        "$HOME/.config/git/ignore"
 link "$D/.config/starship.toml"     "$HOME/.config/starship.toml"
