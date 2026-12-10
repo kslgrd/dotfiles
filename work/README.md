@@ -1,6 +1,6 @@
 # work/
 
-The personal layer for my `deft-vm` NixOS dev VMs. Nothing in here is used on the Mac.
+The personal layer for all my work NixOS VMs (built with `deft-vm`). Nothing in here is used on the Mac.
 
 ## Why it is here
 

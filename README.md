@@ -30,4 +30,4 @@ In VS Code settings: `"dotfiles.repository": "kslgrd/dotfiles"`. Containers clon
 
 ## Dev VMs
 
-`work/` holds the Nix personal layer for my NixOS dev VMs; see [work/README.md](work/README.md).
+`work/` holds the Nix personal layer for all my work NixOS VMs; see [work/README.md](work/README.md).
