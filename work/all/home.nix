@@ -12,6 +12,7 @@
   xdg.configFile."nvim/init.lua".source = ../../.config/nvim/init.lua;
 
   # Identity and default branch. The forge identity include and credentials stay with the project.
+  programs.git.enable = true;
   programs.git.settings = {
     user.name = "Keith Silgard";
     user.email = "367342+kslgrd@users.noreply.github.com";
