@@ -27,3 +27,7 @@ In VS Code settings: `"dotfiles.repository": "kslgrd/dotfiles"`. Containers clon
 | `.zshrc`, `aliases.zsh`, `banner.txt` | shell |
 | `.config/{git,nvim,starship.toml,tmux}` | tool config, linked by `install.sh` |
 | `.config/brewfile/Brewfile` | everything installed via Homebrew |
+
+## Dev VMs
+
+`work/` holds the Nix personal layer for my NixOS dev VMs; see [work/README.md](work/README.md).
