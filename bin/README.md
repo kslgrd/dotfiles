@@ -14,6 +14,9 @@ here rather than in `AGENTS.md` or a skill.
 `install.sh` links **only `bot`** into `~/.local/bin`. Helpers sit beside it and `bot` finds
 them by its own path, so the command namespace stays one name instead of a family.
 
+These are commands, not agent configuration, so they sit at the repository root rather than
+under `.agents/`.
+
 On a Nix host, `~/.local/bin` comes before the Nix profile in `.zshrc`, so this `bot` answers
 rather than the one BotBox installs. That overlap is deliberate but unresolved: see the note
 at the end.

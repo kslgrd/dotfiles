@@ -29,14 +29,15 @@ In VS Code settings: `"dotfiles.repository": "kslgrd/dotfiles"`. Containers clon
 | `.agents/AGENTS.md` | How to work with Keith. Names no host and no bot. |
 | `.agents/STYLE.md` | Writing style for documents, notes and commits. |
 | `.agents/skills/<name>/SKILL.md` | A reusable skill. |
-| `.agents/bin/` | Scripted actions. See [`.agents/bin/README.md`](.agents/bin/README.md). |
+| `bin/` | Scripted actions. See [`bin/README.md`](bin/README.md). |
 
 `install.sh` links `AGENTS.md` to `~/.agents/AGENTS.md` and `~/.claude/CLAUDE.md`. It links
 each skill separately into `~/.agents/skills/` and `~/.claude/skills/`, so a skill another
-tool installed stays in place. It links `bot` into `~/.local/bin`.
+tool installed stays in place. It links `STYLE.md` beside each copy of `AGENTS.md`, because
+AGENTS.md links it as a sibling. It links `bot` into `~/.local/bin`.
 
 Prefer a script to an instruction. A script is cheaper and more reliable than asking a model
-to repeat the same steps, so anything done more than twice belongs in `.agents/bin/`. The
+to repeat the same steps, so anything done more than twice belongs in `bin/`. The
 portability floor is Python 3.9 and bash 3.2, standard library only, because that is what a
 fresh macOS install and a fresh VM both have.
 

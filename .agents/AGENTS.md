@@ -8,7 +8,11 @@ and history live in vault notes.
 
 ## Writing
 
-Follow [STYLE.md](STYLE.md) for every document, note, commit message and comment.
+Follow [STYLE.md](STYLE.md) for every document, note, commit message and comment. `install.sh`
+puts it beside this file, so the link resolves wherever this file is installed.
+
+The vocabulary it enforces is the vault's `Glossary` note, not this repository. Rules ship with
+the instructions. Words grow with the notes.
 
 ## Where a change belongs
 

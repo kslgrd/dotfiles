@@ -61,6 +61,19 @@ makes pruning safe.
 and why in `Gardening/Structure Changelog.md`, and update `Gardening/Vault Organization.md`.
 Obsidian rewrites links, so a move or a rename is cheap.
 
+
+## Keep the glossary
+
+`Gardening/Glossary.md` holds one word for one thing. `STYLE.md` rule 9 depends on it.
+
+1. Add a term when a second word for the same thing appears in a note.
+2. Define it in one line. Name the words not to use.
+3. Do not add a term that appears once.
+4. Keith's metaphor terms stay. Record why, in the note's own table.
+
+One glossary per vault. Vocabulary belongs to a space, because a word can mean different
+things in two spaces.
+
 ## Linking
 
 Check the folder structure before you score text. A vault that grew folders already encodes

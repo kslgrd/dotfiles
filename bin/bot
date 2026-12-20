@@ -9,7 +9,17 @@
 # subcommands. No dependencies to install.
 set -euo pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+# Resolve our own symlink chain. install.sh links this onto PATH, so BASH_SOURCE is
+# usually ~/.local/bin/bot while bot-vault sits in the repo beside the real file.
+# `pwd -P` resolves the directory's links, not the file's, so it is not enough here.
+# readlink -f would do it, but BSD readlink on macOS has no -f.
+_src="${BASH_SOURCE[0]}"
+while [[ -L "$_src" ]]; do
+  _dir="$(cd -P "$(dirname "$_src")" && pwd)"
+  _src="$(readlink "$_src")"
+  [[ "$_src" != /* ]] && _src="$_dir/$_src"
+done
+HERE="$(cd -P "$(dirname "$_src")" && pwd)"
 
 usage() {
   cat <<'USAGE'
