@@ -21,9 +21,6 @@ Run `bot work` before you start. It lists the work in the ops vault as text.
 A question Keith has already settled stays settled. Re-opening one wastes his time. If you
 think a settled answer is wrong, say which row and why, in one sentence, and let him decide.
 
-The vault's `Plan` note is Keith's dashboard. Its views render only in Obsidian. Do not load it
-to find your work.
-
 ## Writing
 
 Follow [STYLE.md](STYLE.md) for every document, note, commit message and comment. `install.sh`
