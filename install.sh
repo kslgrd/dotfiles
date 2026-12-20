@@ -24,6 +24,13 @@ link "$D/.config/tmux/tmux.conf"    "$HOME/.config/tmux/tmux.conf"
 link "$D/.agents/AGENTS.md" "$HOME/.agents/AGENTS.md"
 link "$D/.agents/AGENTS.md" "$HOME/.claude/CLAUDE.md"
 
+# Commands on PATH. ~/.local/bin is ahead of the Nix profile in .zshrc, so this
+# bot is the one that answers on every machine, VM included.
+mkdir -p "$HOME/.local/bin"
+# Only `bot` goes on PATH. Its helpers live beside it and it finds them itself,
+# so the command namespace stays one name, not a family of them.
+link "$D/.agents/bin/bot" "$HOME/.local/bin/bot"
+
 for skill in "$D"/.agents/skills/*/; do
   [[ -d $skill ]] || continue
   name="$(basename "$skill")"

@@ -29,10 +29,16 @@ In VS Code settings: `"dotfiles.repository": "kslgrd/dotfiles"`. Containers clon
 | `.agents/AGENTS.md` | How to work with Keith. Names no host and no bot. |
 | `.agents/STYLE.md` | Writing style for documents, notes and commits. |
 | `.agents/skills/<name>/SKILL.md` | A reusable skill. |
+| `.agents/bin/` | Scripted actions. See [`.agents/bin/README.md`](.agents/bin/README.md). |
 
 `install.sh` links `AGENTS.md` to `~/.agents/AGENTS.md` and `~/.claude/CLAUDE.md`. It links
 each skill separately into `~/.agents/skills/` and `~/.claude/skills/`, so a skill another
-tool installed stays in place.
+tool installed stays in place. It links `bot` into `~/.local/bin`.
+
+Prefer a script to an instruction. A script is cheaper and more reliable than asking a model
+to repeat the same steps, so anything done more than twice belongs in `.agents/bin/`. The
+portability floor is Python 3.9 and bash 3.2, standard library only, because that is what a
+fresh macOS install and a fresh VM both have.
 
 Files are linked, not copied. An edit here applies at once on that machine. `install.sh`
 never overwrites a real file. A machine with its own `~/.claude/CLAUDE.md` reports a skip
@@ -49,4 +55,4 @@ Secrets belong in neither.
 | `.zshrc`, `aliases.zsh`, `banner.txt` | shell |
 | `.config/{git,nvim,starship.toml,tmux}` | tool config, linked by `install.sh` |
 | `.config/brewfile/Brewfile` | everything installed via Homebrew |
-| `.agents/` | shared agent instructions, style guide and skills, linked into `$HOME` |
+| `.agents/` | shared agent instructions, style guide, skills and commands |
