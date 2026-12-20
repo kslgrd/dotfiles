@@ -17,4 +17,18 @@ link "$D/.config/git/config"        "$HOME/.config/git/config"
 link "$D/.config/git/ignore"        "$HOME/.config/git/ignore"
 link "$D/.config/starship.toml"     "$HOME/.config/starship.toml"
 link "$D/.config/tmux/tmux.conf"    "$HOME/.config/tmux/tmux.conf"
+
+# Shared agent layer: the same instructions and skills on every machine. Harnesses read
+# these from fixed paths in $HOME, so they are linked rather than copied. Per-skill links
+# (not a whole-directory link) so skills installed by other tools survive alongside these.
+link "$D/.agents/AGENTS.md" "$HOME/.agents/AGENTS.md"
+link "$D/.agents/AGENTS.md" "$HOME/.claude/CLAUDE.md"
+
+for skill in "$D"/.agents/skills/*/; do
+  [[ -d $skill ]] || continue
+  name="$(basename "$skill")"
+  link "${skill%/}" "$HOME/.agents/skills/$name"
+  link "${skill%/}" "$HOME/.claude/skills/$name"
+done
+
 exit 0
