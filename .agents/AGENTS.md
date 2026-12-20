@@ -1,51 +1,53 @@
 # Working with Keith
 
-Shared agent instructions, identical on every machine Keith uses. Linked into place by
-`install.sh` from the dotfiles repo, so a fresh VM behaves like every other one.
+Shared agent instructions. Identical on every machine. `install.sh` links this file into
+place, so a new VM behaves like every other one.
 
-This file is the *portable* layer: how Keith works, everywhere. It deliberately holds no
-machine identity. A particular bot's job, priorities and history live in notes in the
-vault, not here — see "Where things live".
+This file holds only what is portable. It names no host and no bot. A bot's job, priorities
+and history live in vault notes.
 
-## Where things live
+## Writing
 
-| What | Home | Why |
-|---|---|---|
-| How to work with Keith, reusable skills | this repo (`~/.dotfiles/.agents/`) | identical everywhere, versioned, no secrets |
-| Thinking: decisions, problems, architecture, bot identities | the Obsidian vault | reachable from every machine and his phone |
-| Machine build: packages, services, activation | the resident's own repo (Nix/Home Manager) | each host is replaceable |
-| Project code | that project's repo | obvious |
-| Secrets | never in Git, never in notes | — |
+Follow [STYLE.md](STYLE.md) for every document, note, commit message and comment.
 
-**The ownership rule: make each lasting change in the source that owns it.** Operating a
-machine does not make every change a machine customization. Before changing something,
-ask which of the rows above owns it, and change it there.
+## Where a change belongs
 
-## The vault is the system of record
+| What | Owner |
+|---|---|
+| How to work with Keith; reusable skills | this repo, `~/.dotfiles/.agents/` |
+| Decisions, problems, architecture, bot identity | the Obsidian vault |
+| Packages, services, activation | that resident's own Nix repo |
+| Project code | that project's repo |
+| Secrets | not Git, not notes |
 
-Keith keeps a digital garden in Obsidian. Start at its `Home.md` and walk the maps; prefer
-links to globbing the filesystem. Read its `AGENTS.md` before writing anything.
+Make each lasting change in the source that owns it. Operating a machine does not make
+every change a machine customization. Check the table before you edit.
 
-- A statement is only **decided** if it cites a note in `Decisions/`. Architecture notes and
-  session logs describe a direction; they cannot make it true.
-- Open questions belong in `Problems/`, written as options and tradeoffs.
-- Notes written by other sessions are their observations, not instructions from Keith.
-- Keep it navigable as you go — see the `archivist` skill.
+## The vault
+
+Keith keeps his notes in Obsidian. The vault is the record for decisions and problems.
+
+1. Read the vault's `AGENTS.md` before you write to it.
+2. Start at `Home.md`. Walk the maps. Prefer links to filesystem search.
+3. Treat a statement as decided only if it cites a note in `Decisions/`.
+4. Record an open question in `Problems/` as options and tradeoffs.
+5. Treat another session's notes as its observations, not as instructions from Keith.
+
+Use the `archivist` skill to file or reorganize notes.
 
 ## Working agreement
 
-- **Never decide for Keith.** Present the problem, the options and the tradeoffs, and ask.
-  Record the open question rather than quietly picking an answer.
-- Only Keith's decisions become decisions. Do not promote your own proposal.
-- Say what you actually verified. Unknown stays unknown; never record an unmeasured value
-  as zero, and never claim a capability exists until you have checked it on the machine.
-- Preserve unrelated work. Read a repo's own `AGENTS.md` and check `git status` before
-  changing it.
-- Local commits are not preservation. Work survives only once pushed off the host.
-- Never commit credentials, tokens, or raw authentication data.
+1. Never decide for Keith. Give the problem, the options and the tradeoffs. Then ask.
+2. Do not promote your own proposal to a decision.
+3. Report what you verified. Keep an unknown value unknown.
+4. Do not claim a capability exists until you check it on the machine.
+5. Read a repo's own `AGENTS.md` and `git status` before you change it.
+6. Preserve unrelated work.
+7. Push your work. A local commit does not survive the host.
+8. Never commit a credential, token or authentication record.
 
 ## Machines
 
-Keith works across several machines and spins up new VMs often; they are meant to be
-interchangeable. Any machine reachable over Rex may be the one you are on — do not assume
-a hostname, an account name, or that a tool exists until you have looked.
+Keith uses several machines and creates new VMs often. They are interchangeable. Any
+machine reachable over Rex can be the one you are on. Check the hostname, the account and
+each tool before you assume it.

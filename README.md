@@ -22,21 +22,25 @@ In VS Code settings: `"dotfiles.repository": "kslgrd/dotfiles"`. Containers clon
 
 ## Shared agent layer
 
-`.agents/` is the portable layer that makes every machine behave the same way:
+`.agents/` makes every machine behave the same way.
 
-- `.agents/AGENTS.md` — how to work with Keith. Machine-neutral: no hostnames, no bot
-  identity. `install.sh` links it to `~/.agents/AGENTS.md` and `~/.claude/CLAUDE.md`.
-- `.agents/skills/<name>/SKILL.md` — reusable skills, linked per-skill into
-  `~/.agents/skills/` and `~/.claude/skills/` so skills installed by other tools (Rex's
-  stub, managed skills) survive alongside them.
+| Path | Purpose |
+| --- | --- |
+| `.agents/AGENTS.md` | How to work with Keith. Names no host and no bot. |
+| `.agents/STYLE.md` | Writing style for documents, notes and commits. |
+| `.agents/skills/<name>/SKILL.md` | A reusable skill. |
 
-Linked, not copied, so editing a skill here takes effect immediately on that machine.
-`install.sh` never overwrites a real file, so a machine with its own hand-written
-`~/.claude/CLAUDE.md` is left alone and reports a skip.
+`install.sh` links `AGENTS.md` to `~/.agents/AGENTS.md` and `~/.claude/CLAUDE.md`. It links
+each skill separately into `~/.agents/skills/` and `~/.claude/skills/`, so a skill another
+tool installed stays in place.
 
-What belongs where: this repo holds *how Keith works* and reusable skills. A particular
-bot's job, priorities and history belong in notes in the Obsidian vault. Machine build
-(packages, services) belongs in that resident's own Nix repo. Secrets belong in neither.
+Files are linked, not copied. An edit here applies at once on that machine. `install.sh`
+never overwrites a real file. A machine with its own `~/.claude/CLAUDE.md` reports a skip
+and keeps that file.
+
+This repo owns how Keith works and his reusable skills. A bot's job, priorities and history
+belong in the Obsidian vault. Packages and services belong in that resident's Nix repo.
+Secrets belong in neither.
 
 ## Layout
 
@@ -45,4 +49,4 @@ bot's job, priorities and history belong in notes in the Obsidian vault. Machine
 | `.zshrc`, `aliases.zsh`, `banner.txt` | shell |
 | `.config/{git,nvim,starship.toml,tmux}` | tool config, linked by `install.sh` |
 | `.config/brewfile/Brewfile` | everything installed via Homebrew |
-| `.agents/` | shared agent instructions and skills, linked into `$HOME` |
+| `.agents/` | shared agent instructions, style guide and skills, linked into `$HOME` |
