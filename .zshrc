@@ -24,5 +24,9 @@ fi
 (( $+commands[fzf] ))      && source <(fzf --zsh 2>/dev/null)
 source "$DOTFILES/aliases.zsh"
 
+# Commands installed by install.sh, and anything else local. Ahead of the Nix
+# profile, so the dotfiles `bot` answers rather than the one BotBox installs.
+export PATH="$HOME/.local/bin:$PATH"
+
 # Welcome banner, interactive shells only
 [[ -o interactive ]] && (( $+commands[lolcat] )) && lolcat --force "$DOTFILES/banner.txt"
