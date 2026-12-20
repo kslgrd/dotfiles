@@ -25,8 +25,13 @@ at the end.
 
 ### `bot`
 
-With no arguments, rejoins or starts the persistent agent tmux session. This is BotBox's
-original launcher behaviour, kept so muscle memory still works.
+With no arguments, prints help. It starts nothing.
+
+### `bot session`
+
+Starts or rejoins a persistent agent session in tmux. Rex is the multiplexer on Keith's
+machines, so use this only on a machine where Rex is unavailable. It runs only when asked for
+by name. Until 2026-12-20 a bare `bot` did this. Keith changed it because Rex replaced tmux.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -78,6 +83,7 @@ A prune without a recoverable commit is a deletion. See the vault's `Gardening/P
 BotBox's Home Manager module also installs a `bot`, built from `home/bin/bot.sh`. Two sources
 now provide the same command. On a VM, PATH order decides, and `~/.local/bin` wins.
 
-The session logic here is a faithful copy of that script, so behaviour matches today. It
+They no longer behave the same. BotBox's `bot` starts tmux with no arguments. This one prints
+help, and starts tmux only as `bot session`. The tmux logic is a copy of that script. It
 should not stay duplicated. Either BotBox stops shipping `bot`, or this file defers to it.
 That is Keith's call, recorded in the BotVault problem on resident boundaries.

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # bot - Keith's agent CLI. Works on every machine: macOS and Linux.
 #
-# With no arguments it rejoins (or starts) the persistent agent tmux session,
-# which is the behaviour BotBox's launcher has always had. Subcommands add the
-# scripted actions. Scripting beats instructing a model: cheaper and reliable.
+# Subcommands are the scripted actions. With no arguments it prints help.
+# Rex is the multiplexer. The tmux agent session is a fallback for a machine
+# where Rex is unavailable, so it starts only when asked: `bot session`.
+# Scripting beats instructing a model: cheaper and reliable.
 #
 # Portable by design: bash 3.2 (macOS ships that), POSIX tools, Python 3.9+ for
 # subcommands. No dependencies to install.
@@ -25,8 +26,8 @@ usage() {
   cat <<'USAGE'
 bot - agent CLI
 
-  bot                      rejoin or start the agent tmux session
-  bot session              the same, explicitly
+  bot session              start or rejoin a tmux agent session.
+                           Fallback for a machine without Rex.
   bot vault <command>      check, prune and repair an Obsidian vault
   bot where                show this machine, its tools and vaults
   bot help                 this text
@@ -38,13 +39,14 @@ Vault commands:
   bot vault prune  [PATH] --apply remove approved ones, log the git ref
   bot vault fetch  [PATH]        force evicted iCloud files down
 
-Environment:
+Environment (bot session):
   BOT_SESSION   tmux session name (default: bot)
   BOT_AGENT     command to run    (default: $BOTBOX_DEFAULT_AGENT, else claude)
 USAGE
 }
 
-# Rejoin or start the persistent agent session. Faithful to BotBox's bot.sh.
+# Rejoin or start the persistent agent session. The tmux logic follows BotBox's
+# bot.sh. Only `bot session` runs it: Rex is the multiplexer, this is the fallback.
 cmd_session() {
   local session agent config tmp
   session="${BOT_SESSION:-bot}"
@@ -114,7 +116,7 @@ cmd_where() {
 }
 
 main() {
-  if [[ $# -eq 0 ]]; then cmd_session; return; fi
+  if [[ $# -eq 0 ]]; then usage; return; fi
   local sub="$1"; shift
   case "$sub" in
     session)        cmd_session "$@" ;;
