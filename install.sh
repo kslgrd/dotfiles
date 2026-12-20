@@ -17,4 +17,30 @@ link "$D/.config/git/config"        "$HOME/.config/git/config"
 link "$D/.config/git/ignore"        "$HOME/.config/git/ignore"
 link "$D/.config/starship.toml"     "$HOME/.config/starship.toml"
 link "$D/.config/tmux/tmux.conf"    "$HOME/.config/tmux/tmux.conf"
+
+# Shared agent layer: the same instructions and skills on every machine. Harnesses read
+# these from fixed paths in $HOME, so they are linked rather than copied. Per-skill links
+# (not a whole-directory link) so skills installed by other tools survive alongside these.
+link "$D/.agents/AGENTS.md" "$HOME/.agents/AGENTS.md"
+link "$D/.agents/AGENTS.md" "$HOME/.claude/CLAUDE.md"
+
+# STYLE.md goes beside each copy of AGENTS.md. AGENTS.md links it as a sibling, so
+# without this the link breaks in the installed location.
+link "$D/.agents/STYLE.md" "$HOME/.agents/STYLE.md"
+link "$D/.agents/STYLE.md" "$HOME/.claude/STYLE.md"
+
+# Commands on PATH. ~/.local/bin is ahead of the Nix profile in .zshrc, so this
+# bot is the one that answers on every machine, VM included.
+# Only `bot` goes on PATH. Its helpers live beside it and it finds them itself,
+# so the command namespace stays one name, not a family of them.
+mkdir -p "$HOME/.local/bin"
+link "$D/bin/bot" "$HOME/.local/bin/bot"
+
+for skill in "$D"/.agents/skills/*/; do
+  [[ -d $skill ]] || continue
+  name="$(basename "$skill")"
+  link "${skill%/}" "$HOME/.agents/skills/$name"
+  link "${skill%/}" "$HOME/.claude/skills/$name"
+done
+
 exit 0

@@ -1,0 +1,575 @@
+#!/usr/bin/env python3
+"""vault - check, prune and repair an Obsidian vault.
+
+Scripted because these actions are common, and a script is cheaper and more
+reliable than instructing a model to do them by hand.
+
+Portable by design: Python 3.9+, standard library only, no dependencies.
+3.9 is the floor because that is what macOS ships.
+
+Usage:
+  vault doctor [PATH] [--json]        integrity report: links, orphans, frontmatter
+  vault stats  [PATH] [--json]        counts, words, folders, date range
+  vault prune  [PATH] --tag TSV       tag candidates from a plan file
+  vault prune  [PATH] --list          notes tagged `prune: candidate`
+  vault prune  [PATH] --apply         remove approved candidates, log the git ref
+  vault prune  [PATH] --restore PATH  restore a pruned note from the log
+  vault fetch  [PATH] [--passes N]    force evicted iCloud files down, verify
+  vault move   [PATH] --plan F --to D --dest N [--apply]
+                                      move notes to another vault, per a plan file
+
+PATH defaults to the current directory. Exit code 1 if a check fails.
+"""
+import argparse
+import csv
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+SKIP_DIRS = {".obsidian", ".trash", ".git", "node_modules", ".stfolder"}
+WIKILINK = re.compile(r"\[\[([^\]|#]+)")
+MDLINK = re.compile(r"\[[^\]]*\]\(([^)]+)\)")
+FRONTMATTER = re.compile(r"\A---\r?\n(.*?)\r?\n---", re.S)
+
+
+# ---------- shared helpers ----------
+
+def walk_notes(root):
+    """Yield (relpath, abspath) for every markdown note."""
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        for name in sorted(filenames):
+            if name.endswith(".md"):
+                ap = os.path.join(dirpath, name)
+                yield os.path.relpath(ap, root), ap
+
+
+def walk_files(root):
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        for name in sorted(filenames):
+            ap = os.path.join(dirpath, name)
+            yield os.path.relpath(ap, root), ap
+
+
+def read(path):
+    try:
+        with open(path, encoding="utf-8", errors="ignore") as fh:
+            return fh.read()
+    except OSError as exc:
+        return exc
+
+
+def frontmatter(text):
+    """Parse the leading YAML block. Flat keys only; good enough, no dependency."""
+    m = FRONTMATTER.search(text or "")
+    if not m:
+        return {}
+    out = {}
+    for line in m.group(1).splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if line[:1] in " \t-":          # nested or list continuation
+            continue
+        if ":" not in line:
+            continue
+        k, v = line.split(":", 1)
+        out[k.strip()] = v.strip().strip("'\"")
+    return out
+
+
+def git(root, *args):
+    return subprocess.run(["git", "-C", root] + list(args),
+                          capture_output=True, text=True)
+
+
+def in_git(root):
+    return git(root, "rev-parse", "--git-dir").returncode == 0
+
+
+# ---------- doctor ----------
+
+def cmd_doctor(root, as_json):
+    notes = dict(walk_notes(root))
+    by_title = {}
+    for rel in notes:
+        by_title.setdefault(os.path.splitext(os.path.basename(rel))[0], []).append(rel)
+
+    unreadable, no_fm, no_type, rel_links = [], [], [], []
+    inbound = {rel: 0 for rel in notes}
+    unresolved = {}
+
+    for rel, ap in notes.items():
+        text = read(ap)
+        if isinstance(text, OSError):
+            unreadable.append(rel)
+            continue
+        fm = frontmatter(text)
+        if not fm:
+            no_fm.append(rel)
+        elif "type" not in fm:
+            no_type.append(rel)
+
+        for target in WIKILINK.findall(text):
+            name = target.strip().split("/")[-1]
+            hits = by_title.get(name)
+            if hits:
+                for h in hits:
+                    if h != rel:
+                        inbound[h] = inbound[h] + 1
+            else:
+                unresolved.setdefault(name, []).append(rel)
+
+        for href in MDLINK.findall(text):
+            if href.endswith(".md") and "://" not in href:
+                rel_links.append("%s -> %s" % (rel, href))
+
+    orphans = sorted(r for r, n in inbound.items()
+                     if n == 0 and os.path.basename(r) not in ("Home.md", "index.md", "README.md"))
+
+    report = {
+        "root": root,
+        "notes": len(notes),
+        "unreadable": sorted(unreadable),
+        "missing_frontmatter": sorted(no_fm),
+        "missing_type": sorted(no_type),
+        "unresolved_links": {k: sorted(v) for k, v in sorted(unresolved.items())},
+        "orphans": orphans,
+        "relative_md_links": sorted(rel_links),
+    }
+    if as_json:
+        print(json.dumps(report, indent=2))
+    else:
+        print("vault doctor: %s" % root)
+        print("  notes                %d" % len(notes))
+        print("  unreadable           %d" % len(unreadable))
+        print("  missing frontmatter  %d" % len(no_fm))
+        print("  missing type:        %d" % len(no_type))
+        print("  unresolved links     %d" % len(unresolved))
+        print("  orphans (no inbound) %d" % len(orphans))
+        print("  relative .md links   %d" % len(rel_links))
+        for label, items in (("unreadable", unreadable),
+                             ("missing frontmatter", sorted(no_fm)),
+                             ("relative .md links", sorted(rel_links))):
+            if items:
+                print("\n  %s:" % label)
+                for i in items[:15]:
+                    print("    %s" % i)
+                if len(items) > 15:
+                    print("    ... and %d more" % (len(items) - 15))
+        if unresolved:
+            print("\n  unresolved links:")
+            for name, srcs in list(sorted(unresolved.items()))[:15]:
+                print("    [[%s]]  <- %d note(s)" % (name, len(srcs)))
+            if len(unresolved) > 15:
+                print("    ... and %d more" % (len(unresolved) - 15))
+    # unreadable or stray relative links are real failures; orphans are advisory
+    return 1 if (unreadable or rel_links) else 0
+
+
+# ---------- stats ----------
+
+def cmd_stats(root, as_json):
+    notes = dict(walk_notes(root))
+    words = 0
+    per_folder = {}
+    oldest, newest = None, None
+    for rel, ap in notes.items():
+        text = read(ap)
+        if not isinstance(text, OSError):
+            words += len(text.split())
+        top = rel.split(os.sep)[0] if os.sep in rel else "(root)"
+        per_folder[top] = per_folder.get(top, 0) + 1
+        try:
+            mt = os.path.getmtime(ap)
+            oldest = mt if oldest is None or mt < oldest else oldest
+            newest = mt if newest is None or mt > newest else newest
+        except OSError:
+            pass
+    fmt = lambda t: time.strftime("%Y-%m-%d", time.localtime(t)) if t else "-"
+    out = {"root": root, "notes": len(notes), "words": words,
+           "folders": dict(sorted(per_folder.items(), key=lambda kv: -kv[1])),
+           "oldest": fmt(oldest), "newest": fmt(newest)}
+    if as_json:
+        print(json.dumps(out, indent=2))
+    else:
+        print("vault stats: %s" % root)
+        print("  notes  %d" % out["notes"])
+        print("  words  %d" % out["words"])
+        print("  dates  %s .. %s" % (out["oldest"], out["newest"]))
+        print("  folders:")
+        for k, v in out["folders"].items():
+            print("    %-24s %5d" % (k, v))
+    return 0
+
+
+# ---------- prune ----------
+
+PRUNE_LOG = os.path.join("Gardening", "Prune Log.md")
+LOG_HEADER = """---
+type: gardening
+maturity: evergreen
+tags: [gardening, records]
+---
+
+# Prune Log
+
+Append-only. Each row names the commit that still holds the note's body.
+Restore with `vault prune --restore <path>`, or `git show <ref>:<path> > <path>`.
+
+| path | pruned | ref | reason |
+|---|---|---|---|
+"""
+
+
+def prune_candidates(root):
+    found = []
+    for rel, ap in walk_notes(root):
+        text = read(ap)
+        if isinstance(text, OSError):
+            continue
+        fm = frontmatter(text)
+        if fm.get("prune") == "candidate":
+            found.append((rel, fm.get("prune-reason", ""), fm.get("prune-proposed", "")))
+    return sorted(found)
+
+
+
+def prune_tag(root, tsvpath):
+    """Add `prune: candidate` frontmatter from a plan. Reviewable, reversible."""
+    plan = []
+    with open(tsvpath, encoding="utf-8", newline="") as fh:
+        for i, cells in enumerate(csv.reader(fh, delimiter="\t")):
+            if not cells:
+                continue
+            if i == 0 and cells[0].strip().lower() == "path":
+                continue
+            if len(cells) >= 2:
+                plan.append((cells[0], cells[1].strip()))
+    today = time.strftime("%Y-%m-%d")
+    tagged = skipped = absent = 0
+    for rel, reason in plan:
+        ap = os.path.join(root, rel)
+        if not os.path.isfile(ap):
+            absent += 1
+            continue
+        text = read(ap)
+        if isinstance(text, OSError):
+            absent += 1
+            continue
+        if frontmatter(text).get("prune") == "candidate":
+            skipped += 1
+            continue
+        block = "prune: candidate\nprune-reason: %s\nprune-proposed: %s\n" % (
+            reason.replace("\n", " ").strip(), today)
+        m = FRONTMATTER.search(text)
+        if m:
+            new = text[:m.end(1)] + "\n" + block.rstrip("\n") + text[m.end(1):]
+        else:
+            new = "---\n" + block + "---\n\n" + text
+        with open(ap, "w", encoding="utf-8") as fh:
+            fh.write(new)
+        tagged += 1
+    print("tagged %d, already tagged %d, absent %d" % (tagged, skipped, absent))
+    print("review with: bot vault prune --list")
+    return 0
+
+
+def cmd_prune(root, args):
+    if args.restore:
+        return prune_restore(root, args.restore)
+    if args.tag:
+        return prune_tag(root, args.tag)
+
+    cands = prune_candidates(root)
+    if args.list or not args.apply:
+        if not cands:
+            print("no prune candidates")
+            return 0
+        print("%d prune candidate(s):" % len(cands))
+        for rel, reason, proposed in cands:
+            print("  %-60s %s%s" % (rel, reason, (" [%s]" % proposed) if proposed else ""))
+        print("\nreview these, then: vault prune --apply")
+        return 0
+
+    # --apply
+    if not cands:
+        print("no prune candidates")
+        return 0
+    if not in_git(root):
+        print("refusing to prune: %s is not a git repository" % root, file=sys.stderr)
+        print("a prune without a recoverable commit is a deletion", file=sys.stderr)
+        return 1
+    dirty = git(root, "status", "--porcelain").stdout.strip()
+    if dirty:
+        print("refusing to prune: working tree is dirty. Commit first.", file=sys.stderr)
+        return 1
+    ref = git(root, "rev-parse", "HEAD").stdout.strip()
+    if not ref:
+        print("refusing to prune: no HEAD commit", file=sys.stderr)
+        return 1
+
+    today = time.strftime("%Y-%m-%d")
+    logp = os.path.join(root, PRUNE_LOG)
+    os.makedirs(os.path.dirname(logp), exist_ok=True)
+    if not os.path.exists(logp):
+        with open(logp, "w", encoding="utf-8") as fh:
+            fh.write(LOG_HEADER)
+    with open(logp, "a", encoding="utf-8") as fh:
+        for rel, reason, _ in cands:
+            fh.write("| `%s` | %s | `%s` | %s |\n" % (rel, today, ref, reason or "-"))
+
+    for rel, _, _ in cands:
+        r = git(root, "rm", "-q", "--", rel)
+        if r.returncode != 0:
+            print("git rm failed for %s: %s" % (rel, r.stderr.strip()), file=sys.stderr)
+            return 1
+    git(root, "add", "--", PRUNE_LOG)
+    msg = "Prune %d note(s)\n\nBodies remain in %s. Restore with vault prune --restore <path>.\n" % (len(cands), ref[:12])
+    r = git(root, "commit", "-q", "-m", msg)
+    if r.returncode != 0:
+        print("commit failed: %s" % r.stderr.strip(), file=sys.stderr)
+        return 1
+    print("pruned %d note(s); bodies remain in %s" % (len(cands), ref[:12]))
+    print("logged to %s" % PRUNE_LOG)
+    return 0
+
+
+def prune_restore(root, relpath):
+    logp = os.path.join(root, PRUNE_LOG)
+    if not os.path.exists(logp):
+        print("no prune log at %s" % PRUNE_LOG, file=sys.stderr)
+        return 1
+    ref = None
+    with open(logp, encoding="utf-8") as fh:
+        for line in fh:
+            cells = [c.strip().strip("`") for c in line.strip().strip("|").split("|")]
+            if len(cells) >= 3 and cells[0] == relpath:
+                ref = cells[2]
+    if not ref:
+        print("not in the prune log: %s" % relpath, file=sys.stderr)
+        return 1
+    r = git(root, "show", "%s:%s" % (ref, relpath))
+    if r.returncode != 0:
+        print("git show failed: %s" % r.stderr.strip(), file=sys.stderr)
+        return 1
+    dest = os.path.join(root, relpath)
+    if os.path.exists(dest):
+        print("refusing to overwrite existing file: %s" % relpath, file=sys.stderr)
+        return 1
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest, "w", encoding="utf-8") as fh:
+        fh.write(r.stdout)
+    print("restored %s from %s" % (relpath, ref[:12]))
+    return 0
+
+
+# ---------- fetch ----------
+
+def cmd_fetch(root, passes):
+    """Force iCloud-evicted files down and verify. No-op off iCloud."""
+    def unreadable():
+        bad = []
+        for rel, ap in walk_files(root):
+            try:
+                with open(ap, "rb") as fh:
+                    fh.read(1)
+            except OSError:
+                bad.append((rel, ap))
+        return bad
+
+    bad = unreadable()
+    print("unreadable at start: %d" % len(bad))
+    if not bad:
+        return 0
+    for p in range(1, passes + 1):
+        for _, ap in bad:
+            subprocess.run(["brctl", "download", ap],
+                           capture_output=True, text=True)
+        time.sleep(10)
+        bad = unreadable()
+        print("pass %d: %d still unreadable" % (p, len(bad)))
+        if not bad:
+            break
+    if bad:
+        print("\nstill unreadable:", file=sys.stderr)
+        for rel, _ in bad[:20]:
+            print("  %s" % rel, file=sys.stderr)
+        return 1
+    print("all files readable")
+    return 0
+
+
+
+# ---------- move ----------
+
+def read_plan(path):
+    """Read a TSV plan: first column a vault-relative path, second a destination.
+
+    Uses the csv module, so a path holding quotes or a comma survives the round
+    trip. Paths may also hold control bytes, such as the U+0019 that Apple Notes
+    exports leave where an apostrophe was. Compare exact bytes; never normalise.
+    """
+    rows = []
+    with open(path, encoding="utf-8", newline="") as fh:
+        for i, cells in enumerate(csv.reader(fh, delimiter="\t")):
+            if not cells:
+                continue
+            if i == 0 and cells[0].strip().lower() == "path":
+                continue
+            if len(cells) >= 2:
+                rows.append((cells[0], cells[1].strip()))
+    return rows
+
+
+def cmd_move(root, args):
+    dests = {d.strip() for d in args.dest.split(",") if d.strip()}
+    if not dests:
+        print("--dest is required, e.g. --dest lantern", file=sys.stderr)
+        return 2
+    target = os.path.abspath(args.to)
+    if target == root:
+        print("--to must differ from the source vault", file=sys.stderr)
+        return 2
+
+    plan = read_plan(args.plan)
+    selected = [p for p, d in plan if d in dests]
+    if not selected:
+        print("no notes in the plan match --dest %s" % ",".join(sorted(dests)))
+        return 0
+
+    present, missing = [], []
+    for rel in selected:
+        (present if os.path.isfile(os.path.join(root, rel)) else missing).append(rel)
+
+    # Which links break: a staying note pointing at a moving one, or the reverse.
+    staying = {rel for rel, _ in walk_notes(root)} - set(present)
+    moving_titles = {os.path.splitext(os.path.basename(r))[0] for r in present}
+    staying_titles = {os.path.splitext(os.path.basename(r))[0] for r in staying}
+    stay_to_moved, moved_to_stay = 0, 0
+    for rel in staying:
+        text = read(os.path.join(root, rel))
+        if isinstance(text, OSError):
+            continue
+        for t in WIKILINK.findall(text):
+            if t.strip().split("/")[-1] in moving_titles:
+                stay_to_moved += 1
+    for rel in present:
+        text = read(os.path.join(root, rel))
+        if isinstance(text, OSError):
+            continue
+        for t in WIKILINK.findall(text):
+            if t.strip().split("/")[-1] in staying_titles:
+                moved_to_stay += 1
+
+    print("move plan: %s -> %s" % (root, target))
+    print("  destinations     %s" % ",".join(sorted(dests)))
+    print("  notes to move    %d" % len(present))
+    if missing:
+        print("  listed but absent %d" % len(missing))
+        for m in missing[:10]:
+            print("    %s" % m)
+    print("  links that break: %d from staying notes, %d from moving notes"
+          % (stay_to_moved, moved_to_stay))
+    odd = [r for r in present if any(ord(c) < 32 for c in r)]
+    if odd:
+        print("  paths with control bytes: %d (handled byte-exact)" % len(odd))
+
+    if not args.apply:
+        print("\ndry run. Nothing moved. Add --apply to perform the move.")
+        return 0
+
+    if not in_git(root):
+        print("refusing to move: %s is not a git repository" % root, file=sys.stderr)
+        return 1
+    if git(root, "status", "--porcelain").stdout.strip():
+        print("refusing to move: working tree is dirty. Commit first.", file=sys.stderr)
+        return 1
+
+    moved = 0
+    for rel in present:
+        src = os.path.join(root, rel)
+        dst = os.path.join(target, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if os.path.exists(dst):
+            print("  skip, exists at target: %s" % rel)
+            continue
+        with open(src, "rb") as fh:
+            data = fh.read()
+        with open(dst, "wb") as fh:
+            fh.write(data)
+        if os.path.getsize(dst) != os.path.getsize(src):
+            print("size mismatch after copy: %s" % rel, file=sys.stderr)
+            return 1
+        # Keep the timestamps. When a note was last written is evidence: the
+        # archivist dates eras by it, and a copy that resets it destroys that.
+        shutil.copystat(src, dst)
+        r = git(root, "rm", "-q", "--", rel)
+        if r.returncode != 0:
+            print("git rm failed for %s: %s" % (rel, r.stderr.strip()), file=sys.stderr)
+            return 1
+        moved += 1
+    print("\nmoved %d note(s) to %s" % (moved, target))
+    print("source vault has staged deletions; review with git diff --cached, then commit")
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="vault", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd")
+
+    d = sub.add_parser("doctor", help="integrity report")
+    d.add_argument("path", nargs="?", default=".")
+    d.add_argument("--json", action="store_true")
+
+    s = sub.add_parser("stats", help="counts and date range")
+    s.add_argument("path", nargs="?", default=".")
+    s.add_argument("--json", action="store_true")
+
+    p = sub.add_parser("prune", help="list, apply or restore prunes")
+    p.add_argument("path", nargs="?", default=".")
+    p.add_argument("--list", action="store_true")
+    p.add_argument("--apply", action="store_true")
+    p.add_argument("--restore", metavar="PATH")
+    p.add_argument("--tag", metavar="TSV", help="tag candidates from a plan file")
+
+    f = sub.add_parser("fetch", help="force evicted iCloud files down")
+    f.add_argument("path", nargs="?", default=".")
+    f.add_argument("--passes", type=int, default=5)
+
+    m = sub.add_parser("move", help="move notes to another vault per a plan")
+    m.add_argument("path", nargs="?", default=".")
+    m.add_argument("--plan", required=True, metavar="TSV")
+    m.add_argument("--to", required=True, metavar="DIR")
+    m.add_argument("--dest", required=True, metavar="NAME",
+                   help="destination value(s) from the plan, comma separated")
+    m.add_argument("--apply", action="store_true")
+
+    a = ap.parse_args()
+    if not a.cmd:
+        ap.print_help()
+        return 2
+    root = os.path.abspath(a.path)
+    if not os.path.isdir(root):
+        print("not a directory: %s" % root, file=sys.stderr)
+        return 2
+    if a.cmd == "doctor":
+        return cmd_doctor(root, a.json)
+    if a.cmd == "stats":
+        return cmd_stats(root, a.json)
+    if a.cmd == "prune":
+        return cmd_prune(root, a)
+    if a.cmd == "fetch":
+        return cmd_fetch(root, a.passes)
+    if a.cmd == "move":
+        return cmd_move(root, a)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

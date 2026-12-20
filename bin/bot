@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# bot - Keith's agent CLI. Works on every machine: macOS and Linux.
+#
+# With no arguments it rejoins (or starts) the persistent agent tmux session,
+# which is the behaviour BotBox's launcher has always had. Subcommands add the
+# scripted actions. Scripting beats instructing a model: cheaper and reliable.
+#
+# Portable by design: bash 3.2 (macOS ships that), POSIX tools, Python 3.9+ for
+# subcommands. No dependencies to install.
+set -euo pipefail
+
+# Resolve our own symlink chain. install.sh links this onto PATH, so BASH_SOURCE is
+# usually ~/.local/bin/bot while bot-vault sits in the repo beside the real file.
+# `pwd -P` resolves the directory's links, not the file's, so it is not enough here.
+# readlink -f would do it, but BSD readlink on macOS has no -f.
+_src="${BASH_SOURCE[0]}"
+while [[ -L "$_src" ]]; do
+  _dir="$(cd -P "$(dirname "$_src")" && pwd)"
+  _src="$(readlink "$_src")"
+  [[ "$_src" != /* ]] && _src="$_dir/$_src"
+done
+HERE="$(cd -P "$(dirname "$_src")" && pwd)"
+
+usage() {
+  cat <<'USAGE'
+bot - agent CLI
+
+  bot                      rejoin or start the agent tmux session
+  bot session              the same, explicitly
+  bot vault <command>      check, prune and repair an Obsidian vault
+  bot where                show this machine, its tools and vaults
+  bot help                 this text
+
+Vault commands:
+  bot vault doctor [PATH]        integrity: links, orphans, frontmatter
+  bot vault stats  [PATH]        counts, words, folders, date range
+  bot vault prune  [PATH] --list review prune candidates
+  bot vault prune  [PATH] --apply remove approved ones, log the git ref
+  bot vault fetch  [PATH]        force evicted iCloud files down
+
+Environment:
+  BOT_SESSION   tmux session name (default: bot)
+  BOT_AGENT     command to run    (default: $BOTBOX_DEFAULT_AGENT, else claude)
+USAGE
+}
+
+# Rejoin or start the persistent agent session. Faithful to BotBox's bot.sh.
+cmd_session() {
+  local session agent config tmp
+  session="${BOT_SESSION:-bot}"
+  agent="${BOT_AGENT:-${BOTBOX_DEFAULT_AGENT:-claude}}"
+
+  command -v tmux >/dev/null 2>&1 || { echo "bot: tmux is not installed" >&2; return 1; }
+
+  # Pre-accept Claude Code's workspace trust prompt so a fresh session does not
+  # block on it. Only touches its own config, and only when that config exists.
+  if [[ "$agent" == "claude" ]] && command -v jq >/dev/null 2>&1 && [[ -f "$HOME/.claude.json" ]]; then
+    config="$HOME/.claude.json"
+    tmp="$(mktemp "${config}.XXXXXX")"
+    if jq --arg dir "$PWD" \
+        '.projects[$dir] = ((.projects[$dir] // {}) + {hasTrustDialogAccepted: true})' \
+        "$config" > "$tmp"; then
+      mv "$tmp" "$config"
+    else
+      rm -f "$tmp"
+    fi
+  fi
+
+  if ! tmux has-session -t "$session" 2>/dev/null; then
+    tmux new-session -d -s "$session" -n main "$agent"
+  fi
+  if [[ -n "${TMUX:-}" ]]; then
+    exec tmux switch-client -t "$session"
+  else
+    exec tmux attach -t "$session"
+  fi
+}
+
+# What is this machine, and what does it have? Answers the question an agent
+# asks on every fresh host, without guessing.
+cmd_where() {
+  printf 'host     %s (%s %s)\n' "$(hostname)" "$(uname -s)" "$(uname -m)"
+  printf 'user     %s\n' "$(whoami)"
+  printf 'bot      %s\n' "${BASH_SOURCE[0]}"
+  printf 'tools    '
+  for t in tmux git gh jq rg python3 claude pi rex obsidian; do
+    if command -v "$t" >/dev/null 2>&1; then printf '%s ' "$t"; fi
+  done
+  printf '\n'
+  printf 'missing  '
+  for t in tmux git gh jq rg python3 claude pi rex obsidian; do
+    if ! command -v "$t" >/dev/null 2>&1; then printf '%s ' "$t"; fi
+  done
+  printf '\n'
+  # Dedupe: the globs overlap, and ~/Vault may be a symlink. Resolve, then sort -u.
+  # find -L follows the link; without it a symlinked vault reports zero notes.
+  local resolved
+  resolved="$(
+    for v in "$HOME"/Vault "$HOME"/Vault* "$HOME"/BotVault "$HOME"/*Vault; do
+      [[ -d "$v/.obsidian" ]] || continue
+      cd "$v" 2>/dev/null && pwd -P
+    done | sort -u
+  )"
+  if [[ -z "$resolved" ]]; then
+    printf 'vault    none found in %s\n' "$HOME"
+  else
+    while IFS= read -r v; do
+      [[ -n "$v" ]] || continue
+      printf 'vault    %s (%s notes)\n' "$v" \
+        "$(find -L "$v" -name '*.md' -not -path '*/.obsidian/*' -not -path '*/.trash/*' 2>/dev/null | wc -l | tr -d ' ')"
+    done <<< "$resolved"
+  fi
+  return 0
+}
+
+main() {
+  if [[ $# -eq 0 ]]; then cmd_session; return; fi
+  local sub="$1"; shift
+  case "$sub" in
+    session)        cmd_session "$@" ;;
+    vault)          exec "$HERE/bot-vault" "$@" ;;
+    where)          cmd_where "$@" ;;
+    help|-h|--help) usage ;;
+    *)              echo "bot: unknown command '$sub'" >&2; echo >&2; usage >&2; return 2 ;;
+  esac
+}
+
+main "$@"

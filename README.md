@@ -20,6 +20,35 @@ In VS Code settings: `"dotfiles.repository": "kslgrd/dotfiles"`. Containers clon
 - Casks must match their published checksum (`--require-sha`).
 - Only official `homebrew/core` and cask taps; no third-party taps.
 
+## Shared agent layer
+
+`.agents/` makes every machine behave the same way.
+
+| Path | Purpose |
+| --- | --- |
+| `.agents/AGENTS.md` | How to work with Keith. Names no host and no bot. |
+| `.agents/STYLE.md` | Writing style for documents, notes and commits. |
+| `.agents/skills/<name>/SKILL.md` | A reusable skill. |
+| `bin/` | Scripted actions. See [`bin/README.md`](bin/README.md). |
+
+`install.sh` links `AGENTS.md` to `~/.agents/AGENTS.md` and `~/.claude/CLAUDE.md`. It links
+each skill separately into `~/.agents/skills/` and `~/.claude/skills/`, so a skill another
+tool installed stays in place. It links `STYLE.md` beside each copy of `AGENTS.md`, because
+AGENTS.md links it as a sibling. It links `bot` into `~/.local/bin`.
+
+Prefer a script to an instruction. A script is cheaper and more reliable than asking a model
+to repeat the same steps, so anything done more than twice belongs in `bin/`. The
+portability floor is Python 3.9 and bash 3.2, standard library only, because that is what a
+fresh macOS install and a fresh VM both have.
+
+Files are linked, not copied. An edit here applies at once on that machine. `install.sh`
+never overwrites a real file. A machine with its own `~/.claude/CLAUDE.md` reports a skip
+and keeps that file.
+
+This repo owns how Keith works and his reusable skills. A bot's job, priorities and history
+belong in the Obsidian vault. Packages and services belong in that resident's Nix repo.
+Secrets belong in neither.
+
 ## Layout
 
 | Path | Purpose |
@@ -27,3 +56,4 @@ In VS Code settings: `"dotfiles.repository": "kslgrd/dotfiles"`. Containers clon
 | `.zshrc`, `aliases.zsh`, `banner.txt` | shell |
 | `.config/{git,nvim,starship.toml,tmux}` | tool config, linked by `install.sh` |
 | `.config/brewfile/Brewfile` | everything installed via Homebrew |
+| `.agents/` | shared agent instructions, style guide, skills and commands |

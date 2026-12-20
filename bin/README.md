@@ -1,0 +1,83 @@
+# Commands
+
+Scripted actions for agents and for Keith. A script is cheaper and more reliable than
+instructing a model to do the same work by hand, so anything done more than twice belongs
+here rather than in `AGENTS.md` or a skill.
+
+## What is here
+
+| File | On PATH | Purpose |
+|---|---|---|
+| `bot` | yes | The only entry point. Dispatches to everything else. |
+| `bot-vault` | no | `bot vault` — check, prune and repair an Obsidian vault. |
+
+`install.sh` links **only `bot`** into `~/.local/bin`. Helpers sit beside it and `bot` finds
+them by its own path, so the command namespace stays one name instead of a family.
+
+These are commands, not agent configuration, so they sit at the repository root rather than
+under `.agents/`.
+
+On a Nix host, `~/.local/bin` comes before the Nix profile in `.zshrc`, so this `bot` answers
+rather than the one BotBox installs. That overlap is deliberate but unresolved: see the note
+at the end.
+
+## Commands
+
+### `bot`
+
+With no arguments, rejoins or starts the persistent agent tmux session. This is BotBox's
+original launcher behaviour, kept so muscle memory still works.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `BOT_SESSION` | `bot` | tmux session name |
+| `BOT_AGENT` | `$BOTBOX_DEFAULT_AGENT`, else `claude` | command to run |
+
+### `bot where`
+
+Prints the host, the user, which tools are present, which are missing, and every Obsidian
+vault found under `$HOME` with its note count. Resolves symlinks and deduplicates.
+
+Written because an agent on a fresh host should check what exists rather than assume it.
+
+### `bot vault <command> [PATH]`
+
+`PATH` defaults to the current directory. Exits non-zero when a check fails, so it works in a
+hook or a pre-commit check.
+
+| Command | Does |
+|---|---|
+| `doctor` | Reports unreadable notes, missing frontmatter, unresolved links, orphans, and relative `.md` links that should be wiki links. |
+| `stats` | Note count, word count, notes per folder, modification date range. |
+| `prune --list` | Lists notes tagged `prune: candidate` with their reasons. |
+| `prune --apply` | Removes approved candidates in one commit and logs the commit that still holds each body. |
+| `prune --restore PATH` | Restores a pruned note from the log. |
+| `fetch` | Forces iCloud-evicted files down and verifies each one reads. No-op elsewhere. |
+
+Add `--json` to `doctor` and `stats` for machine-readable output.
+
+`prune --apply` refuses to run unless the vault is a Git repository with a clean working tree.
+A prune without a recoverable commit is a deletion. See the vault's `Gardening/Pruning.md`.
+
+## Rules for adding a command
+
+1. **Portability floor is Python 3.9 and bash 3.2.** macOS ships both. Do not use `match`,
+   `tomllib`, `dict | dict`, or bash 4 features such as associative arrays or `mapfile`.
+2. **Standard library only.** No `pip install`, no `npm`, no new runtime. It must work on a
+   fresh VM with nothing set up.
+3. **One entry point.** Add a subcommand to `bot`, not a new name on PATH. Implementation goes
+   in `bot-<topic>` beside it.
+4. **Document it in this file** in the same change, and in `bot help`.
+5. **Exit non-zero on failure**, so a hook or CI can use it.
+6. **Read-only unless the name says otherwise.** A command that changes or deletes anything
+   states what it will do and refuses to run when it cannot be undone.
+7. **Take a path argument.** Never hardcode a vault, host or account.
+
+## Known overlap
+
+BotBox's Home Manager module also installs a `bot`, built from `home/bin/bot.sh`. Two sources
+now provide the same command. On a VM, PATH order decides, and `~/.local/bin` wins.
+
+The session logic here is a faithful copy of that script, so behaviour matches today. It
+should not stay duplicated. Either BotBox stops shipping `bot`, or this file defers to it.
+That is Keith's call, recorded in the BotVault problem on resident boundaries.
