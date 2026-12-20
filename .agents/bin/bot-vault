@@ -10,17 +10,22 @@ Portable by design: Python 3.9+, standard library only, no dependencies.
 Usage:
   vault doctor [PATH] [--json]        integrity report: links, orphans, frontmatter
   vault stats  [PATH] [--json]        counts, words, folders, date range
+  vault prune  [PATH] --tag TSV       tag candidates from a plan file
   vault prune  [PATH] --list          notes tagged `prune: candidate`
   vault prune  [PATH] --apply         remove approved candidates, log the git ref
   vault prune  [PATH] --restore PATH  restore a pruned note from the log
   vault fetch  [PATH] [--passes N]    force evicted iCloud files down, verify
+  vault move   [PATH] --plan F --to D --dest N [--apply]
+                                      move notes to another vault, per a plan file
 
 PATH defaults to the current directory. Exit code 1 if a check fails.
 """
 import argparse
+import csv
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -233,9 +238,52 @@ def prune_candidates(root):
     return sorted(found)
 
 
+
+def prune_tag(root, tsvpath):
+    """Add `prune: candidate` frontmatter from a plan. Reviewable, reversible."""
+    plan = []
+    with open(tsvpath, encoding="utf-8", newline="") as fh:
+        for i, cells in enumerate(csv.reader(fh, delimiter="\t")):
+            if not cells:
+                continue
+            if i == 0 and cells[0].strip().lower() == "path":
+                continue
+            if len(cells) >= 2:
+                plan.append((cells[0], cells[1].strip()))
+    today = time.strftime("%Y-%m-%d")
+    tagged = skipped = absent = 0
+    for rel, reason in plan:
+        ap = os.path.join(root, rel)
+        if not os.path.isfile(ap):
+            absent += 1
+            continue
+        text = read(ap)
+        if isinstance(text, OSError):
+            absent += 1
+            continue
+        if frontmatter(text).get("prune") == "candidate":
+            skipped += 1
+            continue
+        block = "prune: candidate\nprune-reason: %s\nprune-proposed: %s\n" % (
+            reason.replace("\n", " ").strip(), today)
+        m = FRONTMATTER.search(text)
+        if m:
+            new = text[:m.end(1)] + "\n" + block.rstrip("\n") + text[m.end(1):]
+        else:
+            new = "---\n" + block + "---\n\n" + text
+        with open(ap, "w", encoding="utf-8") as fh:
+            fh.write(new)
+        tagged += 1
+    print("tagged %d, already tagged %d, absent %d" % (tagged, skipped, absent))
+    print("review with: bot vault prune --list")
+    return 0
+
+
 def cmd_prune(root, args):
     if args.restore:
         return prune_restore(root, args.restore)
+    if args.tag:
+        return prune_tag(root, args.tag)
 
     cands = prune_candidates(root)
     if args.list or not args.apply:
@@ -356,6 +404,120 @@ def cmd_fetch(root, passes):
     return 0
 
 
+
+# ---------- move ----------
+
+def read_plan(path):
+    """Read a TSV plan: first column a vault-relative path, second a destination.
+
+    Uses the csv module, so a path holding quotes or a comma survives the round
+    trip. Paths may also hold control bytes, such as the U+0019 that Apple Notes
+    exports leave where an apostrophe was. Compare exact bytes; never normalise.
+    """
+    rows = []
+    with open(path, encoding="utf-8", newline="") as fh:
+        for i, cells in enumerate(csv.reader(fh, delimiter="\t")):
+            if not cells:
+                continue
+            if i == 0 and cells[0].strip().lower() == "path":
+                continue
+            if len(cells) >= 2:
+                rows.append((cells[0], cells[1].strip()))
+    return rows
+
+
+def cmd_move(root, args):
+    dests = {d.strip() for d in args.dest.split(",") if d.strip()}
+    if not dests:
+        print("--dest is required, e.g. --dest lantern", file=sys.stderr)
+        return 2
+    target = os.path.abspath(args.to)
+    if target == root:
+        print("--to must differ from the source vault", file=sys.stderr)
+        return 2
+
+    plan = read_plan(args.plan)
+    selected = [p for p, d in plan if d in dests]
+    if not selected:
+        print("no notes in the plan match --dest %s" % ",".join(sorted(dests)))
+        return 0
+
+    present, missing = [], []
+    for rel in selected:
+        (present if os.path.isfile(os.path.join(root, rel)) else missing).append(rel)
+
+    # Which links break: a staying note pointing at a moving one, or the reverse.
+    staying = {rel for rel, _ in walk_notes(root)} - set(present)
+    moving_titles = {os.path.splitext(os.path.basename(r))[0] for r in present}
+    staying_titles = {os.path.splitext(os.path.basename(r))[0] for r in staying}
+    stay_to_moved, moved_to_stay = 0, 0
+    for rel in staying:
+        text = read(os.path.join(root, rel))
+        if isinstance(text, OSError):
+            continue
+        for t in WIKILINK.findall(text):
+            if t.strip().split("/")[-1] in moving_titles:
+                stay_to_moved += 1
+    for rel in present:
+        text = read(os.path.join(root, rel))
+        if isinstance(text, OSError):
+            continue
+        for t in WIKILINK.findall(text):
+            if t.strip().split("/")[-1] in staying_titles:
+                moved_to_stay += 1
+
+    print("move plan: %s -> %s" % (root, target))
+    print("  destinations     %s" % ",".join(sorted(dests)))
+    print("  notes to move    %d" % len(present))
+    if missing:
+        print("  listed but absent %d" % len(missing))
+        for m in missing[:10]:
+            print("    %s" % m)
+    print("  links that break: %d from staying notes, %d from moving notes"
+          % (stay_to_moved, moved_to_stay))
+    odd = [r for r in present if any(ord(c) < 32 for c in r)]
+    if odd:
+        print("  paths with control bytes: %d (handled byte-exact)" % len(odd))
+
+    if not args.apply:
+        print("\ndry run. Nothing moved. Add --apply to perform the move.")
+        return 0
+
+    if not in_git(root):
+        print("refusing to move: %s is not a git repository" % root, file=sys.stderr)
+        return 1
+    if git(root, "status", "--porcelain").stdout.strip():
+        print("refusing to move: working tree is dirty. Commit first.", file=sys.stderr)
+        return 1
+
+    moved = 0
+    for rel in present:
+        src = os.path.join(root, rel)
+        dst = os.path.join(target, rel)
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if os.path.exists(dst):
+            print("  skip, exists at target: %s" % rel)
+            continue
+        with open(src, "rb") as fh:
+            data = fh.read()
+        with open(dst, "wb") as fh:
+            fh.write(data)
+        if os.path.getsize(dst) != os.path.getsize(src):
+            print("size mismatch after copy: %s" % rel, file=sys.stderr)
+            return 1
+        # Keep the timestamps. When a note was last written is evidence: the
+        # archivist dates eras by it, and a copy that resets it destroys that.
+        shutil.copystat(src, dst)
+        r = git(root, "rm", "-q", "--", rel)
+        if r.returncode != 0:
+            print("git rm failed for %s: %s" % (rel, r.stderr.strip()), file=sys.stderr)
+            return 1
+        moved += 1
+    print("\nmoved %d note(s) to %s" % (moved, target))
+    print("source vault has staged deletions; review with git diff --cached, then commit")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(prog="vault", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -374,10 +536,19 @@ def main():
     p.add_argument("--list", action="store_true")
     p.add_argument("--apply", action="store_true")
     p.add_argument("--restore", metavar="PATH")
+    p.add_argument("--tag", metavar="TSV", help="tag candidates from a plan file")
 
     f = sub.add_parser("fetch", help="force evicted iCloud files down")
     f.add_argument("path", nargs="?", default=".")
     f.add_argument("--passes", type=int, default=5)
+
+    m = sub.add_parser("move", help="move notes to another vault per a plan")
+    m.add_argument("path", nargs="?", default=".")
+    m.add_argument("--plan", required=True, metavar="TSV")
+    m.add_argument("--to", required=True, metavar="DIR")
+    m.add_argument("--dest", required=True, metavar="NAME",
+                   help="destination value(s) from the plan, comma separated")
+    m.add_argument("--apply", action="store_true")
 
     a = ap.parse_args()
     if not a.cmd:
@@ -395,6 +566,8 @@ def main():
         return cmd_prune(root, a)
     if a.cmd == "fetch":
         return cmd_fetch(root, a.passes)
+    if a.cmd == "move":
+        return cmd_move(root, a)
     return 2
 
 
