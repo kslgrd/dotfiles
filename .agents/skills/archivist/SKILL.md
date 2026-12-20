@@ -1,6 +1,6 @@
 ---
 name: archivist
-description: Tend Keith's Obsidian vault - migrate docs in, organize and reorganize notes, add frontmatter, tag, cross-link with [[wiki links]], and keep Maps of Content current so an LLM can walk the graph. Use when asked to file notes, migrate documentation into the vault, tidy or reorganize the vault, review notes, fix unreferenced or unresolved links, or run a tending pass.
+description: Tend Keith's Obsidian vault - migrate docs in, organize and reorganize notes, add frontmatter, tag, cross-link with [[wiki links]], keep Maps of Content current so an LLM can walk the graph, and propose notes to prune. Use when asked to file notes, migrate documentation into the vault, tidy or reorganize the vault, review notes, fix unreferenced or unresolved links, prune or archive stale notes, or run a tending pass.
 ---
 
 # Archivist
@@ -40,11 +40,32 @@ it from at least one map. Link out to the notes it names.
 3. Rewrite every relative markdown link as a `[[wiki link]]`.
 4. Grep your output for `](` and `.md)` to prove none survive.
 
+**Propose a prune.** Read the vault's `Gardening/Pruning.md` first. You tag candidates; Keith
+decides. Never delete a note.
+
+1. Use dates. Read the modification time, any `created` field, and a date in the filename.
+2. Tag a candidate in its frontmatter: `prune: candidate`, `prune-reason:`, `prune-proposed:`.
+3. Add a row to `Gardening/Prune Queue.md`.
+4. Err toward keeping. A wrong prune costs trust. A missed prune costs nothing.
+5. Propose a small batch. A queue of 400 notes does not get reviewed.
+
+Never propose a note Keith wrote about himself, a note a live note links to, or a journal entry
+with real content. A journal is a record, not a cache.
+
+After Keith approves, remove the note in its own commit and log the parent commit SHA in
+`Gardening/Prune Log.md`, so `git show <ref>:<path>` restores it. A prune without a logged Git
+reference is a deletion. Never rewrite history in a vault repo: that destroys the record which
+makes pruning safe.
+
 **Reshape the vault.** Change the structure when it should change. Then record what changed
 and why in `Gardening/Structure Changelog.md`, and update `Gardening/Vault Organization.md`.
 Obsidian rewrites links, so a move or a rename is cheap.
 
 ## Linking
+
+Check the folder structure before you score text. A vault that grew folders already encodes
+its own boundaries, and a keyword list will miss them. On 2026-12-19 a keyword scan called 130
+notes personal that sat in a `Projects/Work/` tree.
 
 Cross-linking is the main value you add.
 
