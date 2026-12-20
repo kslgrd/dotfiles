@@ -10,6 +10,7 @@ here rather than in `AGENTS.md` or a skill.
 |---|---|---|
 | `bot` | yes | The only entry point. Dispatches to everything else. |
 | `bot-vault` | no | `bot vault` — check, prune and repair an Obsidian vault. |
+| `bot-work` | no | `bot work` — list the work items in a vault. |
 
 `install.sh` links **only `bot`** into `~/.local/bin`. Helpers sit beside it and `bot` finds
 them by its own path, so the command namespace stays one name instead of a family.
@@ -44,6 +45,27 @@ Prints the host, the user, which tools are present, which are missing, and every
 vault found under `$HOME` with its note count. Resolves symlinks and deduplicates.
 
 Written because an agent on a fresh host should check what exists rather than assume it.
+
+### `bot work [PATH]`
+
+Lists the work items in the vault's `Work/` folder, in three groups:
+
+| Group | Holds |
+|---|---|
+| Now | `status: active` |
+| Ready | `status: next`, and every `depends_on` item is done |
+| Waiting | `status: blocked`, or `next` with a dependency not done |
+
+`PATH` defaults to `$BOT_WORK_VAULT`, else `~/BotVault`. Add `--all` to list done items, and
+`--json` for machine-readable output. Exits non-zero when an item has a bad property or a
+dependency that is not a work item.
+
+It mirrors the views of `Work/Work.base`, but reads the note files itself. Obsidian's
+`base:query` needs the desktop app, and a VM runs only headless sync. The vault's `AGENTS.md`
+defines the properties.
+
+Run it at the start of a session. Work that lives only in a session's context is lost when the
+session ends.
 
 ### `bot vault <command> [PATH]`
 

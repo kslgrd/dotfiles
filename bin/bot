@@ -30,6 +30,7 @@ bot - agent CLI
                            Fallback for a machine without Rex.
   bot vault <command>      check, prune and repair an Obsidian vault
   bot where                show this machine, its tools and vaults
+  bot work [PATH]          list work items: active, ready, waiting
   bot help                 this text
 
 Vault commands:
@@ -122,6 +123,7 @@ main() {
     session)        cmd_session "$@" ;;
     vault)          exec "$HERE/bot-vault" "$@" ;;
     where)          cmd_where "$@" ;;
+    work)           exec "$HERE/bot-work" "$@" ;;
     help|-h|--help) usage ;;
     *)              echo "bot: unknown command '$sub'" >&2; echo >&2; usage >&2; return 2 ;;
   esac

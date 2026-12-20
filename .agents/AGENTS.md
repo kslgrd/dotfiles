@@ -8,12 +8,13 @@ and history live in vault notes.
 
 ## Read the plan first
 
-Before you start work, read the `Plan` note in the ops vault. It holds the goal, the current
-position, the next step, and a table of settled questions.
+Before you start work, read the `Plan` note in the ops vault. It holds the goal, a table of
+settled questions, and views of the work list.
 
 1. Do not propose an option the settled table rules out.
-2. Do the next step at the top of the list. Do not substitute a more interesting one.
-3. When a step is done, move it to Done with a date, and say so.
+2. Run `bot work`. Take the top Ready item. Do not substitute a more interesting one.
+3. Claim, work and close an item as the vault's `AGENTS.md` says.
+4. Put new work in a new item. Do not keep it only in your context.
 
 A question Keith has already settled stays settled. Re-opening one wastes his time. If you
 think a settled answer is wrong, say which row and why, in one sentence, and let him decide.
