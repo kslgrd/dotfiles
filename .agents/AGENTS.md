@@ -8,8 +8,8 @@ and history live in vault notes.
 
 ## Read the plan first
 
-Before you start work, read the `Plan` note in the ops vault. It holds the goal, a table of
-settled questions, and views of the work list.
+Before you start work, read the `Plan` note in the ops vault. It holds a table of settled
+questions, and views of the projects and the work. Each project note holds its own goal.
 
 1. Do not propose an option the settled table rules out.
 2. Run `bot work`. Take the top Ready item. Do not substitute a more interesting one.
@@ -36,6 +36,9 @@ the instructions. Words grow with the notes.
 | Packages, services, activation | that resident's own Nix repo |
 | Project code | that project's repo |
 | Secrets | not Git, not notes |
+
+Things that change together live together. Keith's principle: put a rule beside the thing it
+governs, and change them in one place.
 
 Make each lasting change in the source that owns it. Operating a machine does not make
 every change a machine customization. Check the table before you edit.
