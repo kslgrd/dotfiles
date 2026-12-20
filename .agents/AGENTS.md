@@ -6,14 +6,17 @@ place, so a new VM behaves like every other one.
 This file holds only what is portable. It names no host and no bot. A bot's job, priorities
 and history live in vault notes.
 
-## Read the plan first
+## Start from the work
 
-Before you start work, read the `Plan` note in the ops vault. It holds the goal, the current
-position, the next step, and a table of settled questions.
+Run `bot work` before you start. It lists the work in the ops vault as text.
 
-1. Do not propose an option the settled table rules out.
-2. Do the next step at the top of the list. Do not substitute a more interesting one.
-3. When a step is done, move it to Done with a date, and say so.
+1. Take the top Ready item. Do not substitute a more interesting one.
+2. Read the item, then its project note. The project holds its goal.
+3. Before you propose a design, read the `Settled` section of each topic you touch. The
+   vault's `Way of Working` note lists them.
+4. Do not propose an option a settled row rules out.
+5. Claim, work and close the item as the vault's `AGENTS.md` says.
+6. Put new work in a new item. Do not keep it only in your context.
 
 A question Keith has already settled stays settled. Re-opening one wastes his time. If you
 think a settled answer is wrong, say which row and why, in one sentence, and let him decide.
@@ -35,6 +38,9 @@ the instructions. Words grow with the notes.
 | Packages, services, activation | that resident's own Nix repo |
 | Project code | that project's repo |
 | Secrets | not Git, not notes |
+
+Things that change together live together. Keith's principle: put a rule beside the thing it
+governs, and change them in one place.
 
 Make each lasting change in the source that owns it. Operating a machine does not make
 every change a machine customization. Check the table before you edit.
