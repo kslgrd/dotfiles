@@ -6,18 +6,23 @@ place, so a new VM behaves like every other one.
 This file holds only what is portable. It names no host and no bot. A bot's job, priorities
 and history live in vault notes.
 
-## Read the plan first
+## Start from the work
 
-Before you start work, read the `Plan` note in the ops vault. It holds a table of settled
-questions, and views of the projects and the work. Each project note holds its own goal.
+Run `bot work` before you start. It lists the work in the ops vault as text.
 
-1. Do not propose an option the settled table rules out.
-2. Run `bot work`. Take the top Ready item. Do not substitute a more interesting one.
-3. Claim, work and close an item as the vault's `AGENTS.md` says.
-4. Put new work in a new item. Do not keep it only in your context.
+1. Take the top Ready item. Do not substitute a more interesting one.
+2. Read the item, then its project note. The project holds its goal.
+3. Before you propose a design, read the `Settled` section of each topic you touch. The
+   vault's `Way of Working` note lists them.
+4. Do not propose an option a settled row rules out.
+5. Claim, work and close the item as the vault's `AGENTS.md` says.
+6. Put new work in a new item. Do not keep it only in your context.
 
 A question Keith has already settled stays settled. Re-opening one wastes his time. If you
 think a settled answer is wrong, say which row and why, in one sentence, and let him decide.
+
+The vault's `Plan` note is Keith's dashboard. Its views render only in Obsidian. Do not load it
+to find your work.
 
 ## Writing
 

@@ -89,6 +89,17 @@ Cross-linking is the main value you add.
 5. Write a map entry as one line: the link, then what the note is for. A map of filenames
    is not useful.
 
+## Keep settled answers reachable
+
+A settled answer lives in the `Settled` section of the note it governs. An agent reads only the
+topics it touches. Links are what bring a settled answer to an agent that needs it.
+
+1. Check that each `Settled` section is listed in the `Way of Working` note.
+2. When a note discusses a settled topic, link that topic's `Settled` section from it.
+3. When a row is in the wrong topic, propose a move. Do not move it without asking.
+4. When a note contradicts a settled row, flag it to Keith. Do not change the row.
+5. Keep each row's wording. Only Keith changes a settled answer.
+
 ## Rules
 
 1. Append to a `Knowledge/` note. Never overwrite another session's text. Sign and date.
