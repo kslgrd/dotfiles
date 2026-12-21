@@ -451,6 +451,31 @@ class JobTest(unittest.TestCase):
         for want in ("score: 4", "Keith: a remark.", 'status: "review"', "Review: ready"):
             self.assertIn(want, text)
 
+    def test_the_work_item_is_the_brief_and_the_record(self):
+        item = os.path.join(self.tmp, "vault", "Work", "Fix it.md")
+        os.makedirs(os.path.dirname(item))
+        with open(item, "w") as f:
+            f.write("---\ntype: work\nstatus: next\nowner: Keith\n---\n\n# Fix it\n\nMake `it` work.\n")
+        self.bot("start", "one", "--as", "developer", "--item", item, "--dir", self.repo, "--session", "test")
+        brief = open(os.path.join(self.state, "jobs", "one", "brief.md")).read()
+        self.assertIn("Make `it` work.", brief)
+        self.assertIn(os.path.realpath(item), brief)
+        text = open(item).read()
+        for want in ('status: "active"', 'job_state: "working"', "owner: Keith", "Make `it` work.", "## Job log"):
+            self.assertIn(want, text)
+        with open(item, "a") as f:
+            f.write("\n## Notes\n\nFound the cause.\n")
+        self.bot("report", "blocked", "which one?", env={"BOT_JOB": "one"})
+        text = open(item).read()
+        for want in ('status: "blocked"', 'job_needs: "coordinator"', "Found the cause.", "Blocked: which one?"):
+            self.assertIn(want, text)
+        log, notes = text.index("## Job log"), text.index("## Notes")
+        self.assertTrue(log < text.index("Blocked: which one?") < notes, text)
+
+    def test_start_needs_an_item_or_a_brief(self):
+        out = self.bot("start", "one", "--as", "developer", "--dir", self.repo, "--session", "test", ok=False)
+        self.assertIn("--item", out)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,7 +10,7 @@ The tools remember. The coordinator judges. Keith decides what only he can decid
 |---|---|
 | Coordinator | An agent session that Keith talks to. It writes briefs, starts jobs, answers questions and checks results |
 | Specialist | An agent session in its own Rex tab, with one brief. Today: developer, researcher, prototyper |
-| Job | One brief, one specialist, one tab. In a Git repository, also one worktree on branch `job/NAME` |
+| Job | One work item, one specialist, one tab. In a Git repository, also one worktree on branch `job/NAME`. The work item in the vault is its brief and its record |
 | Inbox | A folder of messages. A message stays unread until someone marks it handled |
 | Watcher | A program in the tab `job-watcher`. It looks at every open job, and it is not an agent |
 
@@ -32,8 +32,8 @@ A message to a specialist is typed into its tab. A message from a specialist goe
 
 ## The life of a job
 
-1. Keith asks for something. The coordinator writes a brief and runs `bot job start`.
-2. The specialist reads its skill and the brief, then works.
+1. Keith asks for something. The coordinator writes the brief in a work item in the vault, and runs `bot job start --item`.
+2. The specialist reads its skill and the item, then works. It writes what it finds in the item as it goes. `bot job` keeps the item's status.
 3. It reports `blocked`, `review`, `done` or `failed`. A `review` report says which document changed. The coordinator gets the message.
 4. The coordinator answers, checks the result, or brings the question to Keith.
 5. `bot job finish` closes the tab and removes the worktree. It refuses while work is not committed or not pushed.
@@ -60,7 +60,7 @@ Run `install.sh` once. Open Claude Code in the project, in Rex. Say "Coordinate 
 | How the coordinator behaves and decides | [`.agents/skills/coordinator/SKILL.md`](../.agents/skills/coordinator/SKILL.md) |
 | The specialists | `.agents/skills/`. A skill with `capability: specialist` counts as one |
 | Jobs, inbox and worktrees | `~/.local/state/bot` on each machine |
-| Notes, one for each job | Off by default. `BOT_JOB_NOTES` names a folder |
+| The record of a job | Its work item in the vault: the brief, the specialist's notes, the state and a log. A job started with `--brief` has none, unless `BOT_JOB_NOTES` names a folder |
 
 ## Limits
 
