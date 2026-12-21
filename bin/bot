@@ -28,6 +28,7 @@ bot - agent CLI
 
   bot session              start or rejoin a tmux agent session.
                            Fallback for a machine without Rex.
+  bot docs check [PATH]    find documents that do not match a repository
   bot job <command>        hand a job to a specialist in its own Rex tab
   bot vault <command>      check, prune and repair an Obsidian vault
   bot where                show this machine, its tools and vaults
@@ -138,6 +139,7 @@ main() {
   local sub="$1"; shift
   case "$sub" in
     session)        cmd_session "$@" ;;
+    docs)           exec "$HERE/bot-docs" "$@" ;;
     job)            exec "$HERE/bot-job" "$@" ;;
     vault)          exec "$HERE/bot-vault" "$@" ;;
     where)          cmd_where "$@" ;;

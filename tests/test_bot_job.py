@@ -178,7 +178,7 @@ class JobTest(unittest.TestCase):
     def test_two_reports_at_once_both_arrive(self):
         self.start("one")
         self.start("two")
-        self.bot("report", "review", "one is ready", env={"BOT_JOB": "one"})
+        self.bot("report", "review", "one is ready", "--docs", "none", env={"BOT_JOB": "one"})
         self.bot("report", "blocked", "two needs an answer", env={"BOT_JOB": "two"})
         self.assertEqual({(m["job"], m["kind"]) for m in self.mail()}, {("one", "review"), ("two", "blocked")})
 
@@ -192,7 +192,7 @@ class JobTest(unittest.TestCase):
 
     def test_a_finished_job_makes_no_more_noise(self):
         self.start()
-        self.bot("report", "review", "ready", env={"BOT_JOB": "one"})
+        self.bot("report", "review", "ready", "--docs", "none", env={"BOT_JOB": "one"})
         self.pane("done")
         self.quiet(1)
 
@@ -317,10 +317,17 @@ class JobTest(unittest.TestCase):
 
     def test_many_reports_at_once_lose_nothing(self):
         self.start()
-        ps = [subprocess.Popen([BOT, "job", "report", "review", "n%d" % i], env=dict(self.env, BOT_JOB="one"),
+        ps = [subprocess.Popen([BOT, "job", "report", "done", "n%d" % i], env=dict(self.env, BOT_JOB="one"),
                                stdout=subprocess.DEVNULL) for i in range(12)]
         self.assertEqual([p.wait(timeout=30) for p in ps], [0] * 12)
         self.assertEqual({m["text"] for m in self.mail()}, {"n%d" % i for i in range(12)})
+
+    def test_review_says_what_happened_to_the_docs(self):
+        self.start()
+        self.assertIn("--docs", self.bot("report", "review", "ready", env={"BOT_JOB": "one"}, ok=False))
+        self.assertEqual(self.mail(), [])
+        self.bot("report", "review", "ready", "--docs", "README.md: new flag", env={"BOT_JOB": "one"})
+        self.assertIn("Docs: README.md: new flag", self.mail()[0]["text"])
 
     # --- start, tell, finish ---
 
@@ -425,7 +432,7 @@ class JobTest(unittest.TestCase):
         self.assertIn('status: "working"', text)
         with open(path, "w") as f:
             f.write(text.replace("type: ", "score: 4\ntype: ", 1).replace("## Log", "Keith: a remark.\n\n## Log"))
-        self.bot("report", "review", "ready", env={"BOT_JOB": "one"})
+        self.bot("report", "review", "ready", "--docs", "none", env={"BOT_JOB": "one"})
         text = open(path).read()
         for want in ("score: 4", "Keith: a remark.", 'status: "review"', "Review: ready"):
             self.assertIn(want, text)

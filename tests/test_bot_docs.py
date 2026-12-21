@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Tests for `bot docs`, and a check that bin/README.md names every command.
+
+    python3 tests/test_bot_docs.py
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BOT = os.path.join(ROOT, "bin", "bot")
+
+
+class DocsTest(unittest.TestCase):
+    def setUp(self):
+        self.repo = tempfile.mkdtemp(prefix="bot-docs-")
+        self.addCleanup(shutil.rmtree, self.repo)
+        subprocess.run(["git", "init", "-q", self.repo], check=True)
+
+    def put(self, path, text="", run=False):
+        full = os.path.join(self.repo, path)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w") as f:
+            f.write(text)
+        if run:
+            os.chmod(full, 0o755)
+
+    def check(self):
+        r = subprocess.run([BOT, "docs", "check", self.repo, "--json"], stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, universal_newlines=True)
+        self.assertIn(r.returncode, (0, 1), r.stderr)
+        got = {(x["kind"], x["name"]) for x in json.loads(r.stdout)["found"]}
+        self.assertEqual(r.returncode, 1 if got else 0)
+        return got
+
+    def test_a_true_repository_passes(self):
+        self.put("bin/tool", run=True)
+        self.put("docs/a b.md", "[up](../README.md#top)")
+        self.put(".agents/skills/cook/SKILL.md")
+        self.put("README.md", "Run `bin/tool`. See [it](docs/a%20b.md), [web](https://x.y/z) and the `cook` skill.")
+        self.assertEqual(self.check(), set())
+
+    def test_broken_link_and_missing_path(self):
+        self.put("bin/tool", run=True)
+        self.put("README.md", "`tool` [x](gone.md) `bin/old` `bin/old:12` `and/or` `bin/<name>`")
+        self.assertEqual(self.check(), {("broken link", "gone.md"), ("missing path", "bin/old")})
+
+    def test_what_no_document_names(self):
+        self.put("bin/tool", run=True)
+        self.put("bin/tool-two", run=True)
+        self.put("bin/data.txt")
+        self.put(".agents/skills/cook/SKILL.md", "This is `cook`.")
+        self.put("README.md", "`tool-two`. A cook makes food.")
+        self.assertEqual(self.check(), {("not documented", "tool"), ("not documented", "cook")})
+
+    def test_examples_records_and_built_files_do_not_count(self):
+        self.put("bin/keep")
+        self.put(".gitignore", "bin/built\n")
+        self.put("docs/adr/1.md", "[x](gone.md) `bin/old`")
+        self.put("docs/plans/1.md", "`bin/new`")
+        self.put("README.md", "`bin/built`\n```\n[x](gone.md)\n```\n`[x](gone.md)`")
+        self.assertEqual(self.check(), set())
+
+    def test_this_repository(self):
+        r = subprocess.run([BOT, "docs", "check", ROOT], stdout=subprocess.PIPE, universal_newlines=True)
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+    def test_the_readme_and_help_name_every_command(self):
+        with open(os.path.join(ROOT, "bin", "README.md")) as f:
+            readme = f.read()
+        with open(BOT) as f:
+            subs = re.findall(r"(?m)^    ([a-z]+)\)", f.read())
+        self.assertIn("job", subs)
+        usage = subprocess.run([BOT, "help"], stdout=subprocess.PIPE, universal_newlines=True).stdout
+        for s in subs:
+            self.assertIn("### `bot %s" % s, readme)
+            self.assertIn("bot %s" % s, usage)
+        with open(os.path.join(ROOT, "bin", "bot-job")) as f:
+            for s in re.findall(r'add\("([a-z]+)", cmd_', f.read()):
+                self.assertRegex(readme, r"`%s\b" % s)
+
+
+if __name__ == "__main__":
+    unittest.main()

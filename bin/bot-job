@@ -531,10 +531,15 @@ def cmd_report(a):
     name = a.name or os.environ.get("BOT_JOB")
     if not name:
         raise Problem("no job here. Run this in a job's tab, or pass --name")
-    load(name)
+    j = load(name)
     text = one_line(a.summary)
     if not text:
         raise Problem("say in one line what happened")
+    docs = one_line(a.docs or "")
+    if a.state == "review" and j.get("worktree") and not docs:
+        raise Problem("add --docs 'line': which document you changed, or why none needed it")
+    if docs:
+        text += " | Docs: " + docs
     fields = {"state": a.state, "summary": text, "reported_at": now(), "needs": "coordinator"}
     if a.state == "working":
         fields["needs"] = ""
@@ -855,6 +860,7 @@ def main():
     s.add_argument("state", choices=REPORTS)
     s.add_argument("summary")
     s.add_argument("--pr", metavar="URL")
+    s.add_argument("--docs", metavar="LINE", help="which document changed, or why none did. `review` needs it")
     s.add_argument("--name", help="default: the job of this tab")
     s = add("status", cmd_status, "every open job on one screen")
     s.add_argument("--all", action="store_true", help="finished jobs too")
