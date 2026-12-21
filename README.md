@@ -64,7 +64,7 @@ machine's Nix repo. Secrets belong in neither.
 
 | Path | Purpose |
 | --- | --- |
-| `.zshrc`, `aliases.zsh`, `banner.txt` | shell |
+| `.zshrc`, `aliases.zsh`, `banner.txt` | shell. A new shell prints `~/.config/bot/banner.txt`, this machine's own name, or else `banner.txt` |
 | `.config/{git,nvim,starship.toml,tmux}` | tool config, linked by `install.sh` |
 | `.config/brewfile/Brewfile` | everything installed via Homebrew |
 | `.agents/` | shared agent instructions, style guide and skills |
