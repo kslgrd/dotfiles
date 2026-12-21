@@ -408,6 +408,9 @@ def git(repo, *args, **kw):
     return r.stdout.strip()
 
 
+HARNESSES = {"claude", "copilot"}  # each has a tested way to start in cmd_start
+
+
 def cmd_start(a):
     if not NAME.match(a.name):
         raise Problem("use lower-case words with hyphens for the name, such as fix-login-redirect")
@@ -427,8 +430,8 @@ def cmd_start(a):
     folder = os.path.realpath(os.path.expanduser(a.dir))
     if not os.path.isdir(folder):
         raise Problem("no folder %s" % folder)
-    if a.harness != "claude" and not a.command:
-        raise Problem("only claude is tested. For another harness, pass --command")
+    if a.harness not in HARNESSES and not a.command:
+        raise Problem("known harnesses: %s. For another, pass --command" % ", ".join(sorted(HARNESSES)))
 
     inside = run("git", "-C", folder, "rev-parse", "--show-toplevel")
     repo = inside.stdout.strip() if inside.returncode == 0 else None
@@ -464,6 +467,19 @@ def cmd_start(a):
         prompt = "Read %s and do it." % brief
         if a.command:
             command = ["sh", "-c", a.command, "job", prompt]
+        elif a.harness == "copilot":
+            # Tools run without a question, but only in the OS sandbox. Its rules are in
+            # .config/copilot/settings.json. BOT_JOB_GITDIR lets a worktree commit. The brief
+            # and the skills are outside the worktree, so both folders are added.
+            gitdir = os.path.realpath(os.path.join(repo, git(repo, "rev-parse", "--git-common-dir"))) if repo else cwd
+            # This machine's vaults, from BOT_VAULTS in ~/.config/bot/env. The rules name four.
+            vaults = [v for v in os.environ.get("BOT_VAULTS", "").split(":") if v][:4]
+            command = ["env", "BOT_JOB_GITDIR=" + gitdir]
+            command += ["BOT_JOB_VAULT_%d=%s" % (i, v) for i, v in enumerate(vaults, 1)]
+            command += ["copilot", "--sandbox", "--allow-all-tools", "--add-dir", JOBS, "--add-dir", os.path.dirname(HERE)]
+            for v in vaults:
+                command += ["--add-dir", v]
+            command += (["--model", a.model] if a.model else []) + ["-i", prompt]
         else:
             # Not --add-dir: it opens a dialog at the start that Claude Code does not report to Rex.
             command = ["claude", "--permission-mode", a.permission_mode]
@@ -854,7 +870,7 @@ def main():
     s.add_argument("--no-worktree", action="store_true", help="work in the folder itself")
     s.add_argument("--session", metavar="NAME", help="Rex session (default: this one, else the project's name)")
     s.add_argument("--model")
-    s.add_argument("--harness", default="claude")
+    s.add_argument("--harness", default="claude", help="claude or copilot (default: claude)")
     s.add_argument("--permission-mode", default="auto", help="for claude (default: auto)")
     s.add_argument("--command", metavar="SH", help='run this in place of the harness. "$1" is the prompt')
     s = add("report", cmd_report, "a specialist says how its job stands")

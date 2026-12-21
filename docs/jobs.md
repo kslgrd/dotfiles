@@ -65,7 +65,7 @@ Run `install.sh` once. Open Claude Code in the project, in Rex. Say "Coordinate 
 ## Limits
 
 - Each machine has its own jobs and inbox. One coordinator cannot see the jobs of another machine.
-- Only Claude Code is tested as a harness. Real specialists have run on macOS only.
+- Claude Code and the Copilot CLI are tested as harnesses. Real specialists have run on macOS only.
 - Azure DevOps pull requests are not watched. There is no tmux version.
 - Scores, model suggestions, and checks of memory, disk and token limits are not built.
 - After a reboot, the watcher starts at the next `bot job` command.

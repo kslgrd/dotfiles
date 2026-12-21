@@ -33,7 +33,7 @@ With no arguments, prints help. It starts nothing.
 ### `bot agents`
 
 Builds `~/.agents/AGENTS.md`, the instructions every harness loads, and links
-`~/.claude/CLAUDE.md` to it. The file holds `.agents/AGENTS.md` from this repository, then this
+`~/.claude/CLAUDE.md` and `~/.copilot/copilot-instructions.md` to it. The file holds `.agents/AGENTS.md` from this repository, then this
 machine's part, `~/.config/bot/AGENTS.md`, under the heading `This machine`. It drops the
 part's frontmatter and title. Without a part, the file says that none exists.
 
@@ -112,7 +112,7 @@ uses it. The `coordinator` skill says how. It needs Rex.
 
 | Command | Does |
 |---|---|
-| `start NAME --as SPECIALIST --brief FILE` | Makes a worktree on branch `job/NAME`, opens a tab, and starts the agent on the brief. |
+| `start NAME --as SPECIALIST --brief FILE` | Makes a worktree on branch `job/NAME`, opens a tab, and starts the agent on the brief. `--harness claude` or `copilot` picks the agent, `--model` its model. `--command` runs any other. |
 | `report STATE 'line' [--pr URL] [--docs 'line']` | The specialist says how the job stands: `working`, `blocked`, `review`, `done` or `failed`. In a worktree, `review` needs `--docs`: which document changed, or why none did. |
 | `status` | Every open job on one screen, with what its pane shows now. |
 | `show NAME` | One job, with the end of its screen. |
@@ -122,6 +122,25 @@ uses it. The `coordinator` skill says how. It needs Rex.
 | `finish NAME` | Closes the tab and removes the worktree. Refuses while work is not committed or not pushed. |
 | `specialists` | The skills on this machine with `capability: specialist` in their frontmatter. |
 | `watch` | The watcher. The other commands start it in a tab named `job-watcher`. |
+
+Each harness starts without a dialog, because a dialog at the start stops a job before it reports:
+
+| Harness | Starts as |
+|---|---|
+| `claude` | `claude --permission-mode auto`. `--permission-mode` changes it |
+| `copilot` | `copilot -i --sandbox --allow-all-tools`. Every tool runs with no question, but its shell commands run in the operating system's sandbox. `--add-dir` gives it the job folder and this repository, for the brief and the skills |
+
+The sandbox rules are in `.config/copilot/settings.json`, linked to `~/.copilot/settings.json`. A
+specialist's commands can write only to the worktree, `~/.local/state/bot` and the repository's
+`.git` folder, which `BOT_JOB_GITDIR` names, and the vaults that `BOT_VAULTS` lists, up to four.
+They can read this repository and `~/.config/bot`. They cannot read `~/.ssh` or anything else in
+your home folder. They have no GitHub
+sign-in, so a Copilot specialist commits and does not push. The rules apply to your own Copilot
+sessions only when you turn the sandbox on.
+
+Each machine needs one step by hand: start `copilot` once in `~/.local/state/bot/worktrees` and
+choose "Yes, and remember this folder". Every worktree inside it is then trusted. Rex shows that
+question as idle, so a job that waits on it reports `silent` after 30 seconds.
 
 A message stays unread until `handled` moves it, so a closed session loses none. The watcher
 looks at every pane and pull request, and adds a message when:

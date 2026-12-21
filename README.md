@@ -66,6 +66,7 @@ machine's Nix repo. Secrets belong in neither.
 | --- | --- |
 | `.zshrc`, `aliases.zsh` | shell. A new shell prints this machine's name from `~/.config/bot/banner.txt`. Without that file, it prints the hostname |
 | `.config/{git,nvim,starship.toml,tmux}` | tool config, linked by `install.sh` |
+| `.config/copilot/settings.json` | the Copilot CLI's sandbox rules for specialists. See `bot job` in [`bin/README.md`](bin/README.md) |
 | `.config/brewfile/Brewfile` | everything installed via Homebrew |
 | `.agents/` | shared agent instructions, style guide and skills |
 | `bin/` | the `bot` command. See [`bin/README.md`](bin/README.md) |
