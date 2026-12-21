@@ -176,12 +176,15 @@ cmd_agents() {
   } > "$tmp"
   chmod 644 "$tmp"     # mktemp makes it private. Every harness of this user reads it
   mv "$tmp" "$BUILT"   # mv replaces a symlink here, and never writes through it
-  if [[ -L "$claude" || ! -e "$claude" ]]; then
-    mkdir -p "$(dirname "$claude")"
-    ln -sfn "$BUILT" "$claude"
-  else
-    echo "bot agents: skip (exists, not a symlink): $claude" >&2
-  fi
+  # Each harness reads its own path. Copilot also reads skills from ~/.agents/skills.
+  for link in "$claude" "$HOME/.copilot/copilot-instructions.md"; do
+    if [[ -L "$link" || ! -e "$link" ]]; then
+      mkdir -p "$(dirname "$link")"
+      ln -sfn "$BUILT" "$link"
+    else
+      echo "bot agents: skip (exists, not a symlink): $link" >&2
+    fi
+  done
   echo "built $BUILT"
 }
 

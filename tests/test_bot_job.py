@@ -342,6 +342,15 @@ class JobTest(unittest.TestCase):
         self.assertIn("skills/developer/SKILL.md", text)
         self.assertEqual(self.git(self.job()["cwd"], "branch", "--show-current"), "job/one")
 
+    def test_copilot_starts_without_a_dialog(self):
+        self.start("cp", "--harness", "copilot", "--model", "gpt-5")
+        command = json.load(open(os.path.join(self.fake, "cp.json")))["command"]
+        self.assertIn("COPILOT_ALLOW_ALL=true", command)
+        self.assertEqual(command[command.index("-i") + 1].split()[0], "Read")
+        self.assertIn(os.path.join(self.state, "jobs"), command)
+        self.assertIn(ROOT, command)
+        self.assertIn("gpt-5", command)
+
     def test_a_failed_start_leaves_nothing(self):
         open(os.path.join(self.fake, "refuse"), "w").close()
         self.start(ok=False)

@@ -33,7 +33,7 @@ With no arguments, prints help. It starts nothing.
 ### `bot agents`
 
 Builds `~/.agents/AGENTS.md`, the instructions every harness loads, and links
-`~/.claude/CLAUDE.md` to it. The file holds `.agents/AGENTS.md` from this repository, then this
+`~/.claude/CLAUDE.md` and `~/.copilot/copilot-instructions.md` to it. The file holds `.agents/AGENTS.md` from this repository, then this
 machine's part, `~/.config/bot/AGENTS.md`, under the heading `This machine`. It drops the
 part's frontmatter and title. Without a part, the file says that none exists.
 
@@ -112,7 +112,7 @@ uses it. The `coordinator` skill says how. It needs Rex.
 
 | Command | Does |
 |---|---|
-| `start NAME --as SPECIALIST --brief FILE` | Makes a worktree on branch `job/NAME`, opens a tab, and starts the agent on the brief. |
+| `start NAME --as SPECIALIST --brief FILE` | Makes a worktree on branch `job/NAME`, opens a tab, and starts the agent on the brief. `--harness claude` or `copilot` picks the agent, `--model` its model. `--command` runs any other. |
 | `report STATE 'line' [--pr URL] [--docs 'line']` | The specialist says how the job stands: `working`, `blocked`, `review`, `done` or `failed`. In a worktree, `review` needs `--docs`: which document changed, or why none did. |
 | `status` | Every open job on one screen, with what its pane shows now. |
 | `show NAME` | One job, with the end of its screen. |
@@ -122,6 +122,13 @@ uses it. The `coordinator` skill says how. It needs Rex.
 | `finish NAME` | Closes the tab and removes the worktree. Refuses while work is not committed or not pushed. |
 | `specialists` | The skills on this machine with `capability: specialist` in their frontmatter. |
 | `watch` | The watcher. The other commands start it in a tab named `job-watcher`. |
+
+Each harness starts without a dialog, because a dialog at the start stops a job before it reports:
+
+| Harness | Starts as |
+|---|---|
+| `claude` | `claude --permission-mode auto`. `--permission-mode` changes it |
+| `copilot` | `copilot -i` with `COPILOT_ALLOW_ALL=true`. That allows every tool with no question, and trusts the worktree. `--add-dir` gives it the job folder and this repository, for the brief and the skills |
 
 A message stays unread until `handled` moves it, so a closed session loses none. The watcher
 looks at every pane and pull request, and adds a message when:

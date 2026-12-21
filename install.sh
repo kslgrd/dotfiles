@@ -28,6 +28,7 @@ link "$D/.config/tmux/tmux.conf"    "$HOME/.config/tmux/tmux.conf"
 # without this the link breaks in the installed location.
 link "$D/.agents/STYLE.md" "$HOME/.agents/STYLE.md"
 link "$D/.agents/STYLE.md" "$HOME/.claude/STYLE.md"
+link "$D/.agents/STYLE.md" "$HOME/.copilot/STYLE.md"
 
 # Commands on PATH. ~/.local/bin is ahead of the Nix profile in .zshrc, so this
 # bot is the one that answers on every machine, VM included.

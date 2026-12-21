@@ -49,6 +49,7 @@ class AgentsTest(unittest.TestCase):
         self.assertNotIn("type: machine", text)
         self.assertNotIn("# A title", text)
         self.assertEqual(os.readlink(self.claude), self.built)
+        self.assertEqual(os.readlink(os.path.join(self.home, ".copilot", "copilot-instructions.md")), self.built)
         self.assertEqual(os.stat(self.built).st_mode & 0o777, 0o644)
 
     def test_without_a_part_it_says_so(self):
