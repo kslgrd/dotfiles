@@ -358,9 +358,16 @@ class JobTest(unittest.TestCase):
         self.assertIn("skills/developer/SKILL.md", text)
         self.assertEqual(self.git(self.job()["cwd"], "branch", "--show-current"), "job/one")
 
+    def test_copilot_runs_free_unless_the_machine_asks_for_the_sandbox(self):
+        self.start("vm", "--harness", "copilot")
+        command = json.load(open(os.path.join(self.fake, "vm.json")))["command"]
+        self.assertIn("COPILOT_ALLOW_ALL=true", command)
+        self.assertIn("--allow-all", command)
+        self.assertNotIn("--sandbox", command)
+
     def test_copilot_starts_without_a_dialog(self):
         notes = os.path.join(self.tmp, "notes")
-        self.start("cp", "--harness", "copilot", "--model", "gpt-5", env={"BOT_VAULTS": notes})
+        self.start("cp", "--harness", "copilot", "--model", "gpt-5", env={"BOT_VAULTS": notes, "BOT_JOB_SANDBOX": "1"})
         command = json.load(open(os.path.join(self.fake, "cp.json")))["command"]
         self.assertIn("--sandbox", command)
         self.assertFalse([c for c in command if c.startswith("COPILOT_ALLOW_ALL")])
@@ -526,7 +533,7 @@ class JobTest(unittest.TestCase):
         self.commit(self.job()["cwd"], "work")
         self.git(self.repo, "remote", "set-url", "origin", "https://github.com/o/r.git")
         self.git(self.repo, "remote", "set-url", "--push", "origin", self.origin)
-        self.assertEqual(self.bot("pr", "one").strip(), "https://github.com/o/r/pull/9")
+        self.assertEqual(self.bot("pr", env={"BOT_JOB": "one"}).strip(), "https://github.com/o/r/pull/9")
         self.assertIn("--draft", json.load(open(os.path.join(self.fake, "gh-create.json"))))
 
     def test_pr_refuses_work_that_is_not_committed(self):

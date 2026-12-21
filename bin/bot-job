@@ -525,15 +525,20 @@ def cmd_start(a):
         if a.command:
             command = ["sh", "-c", a.command, "job", prompt]
         elif a.harness == "copilot":
-            # Tools run without a question, but only in the OS sandbox. Its rules are in
-            # .config/copilot/settings.json. BOT_JOB_GITDIR lets a worktree commit. The brief
-            # and the skills are outside the worktree, so both folders are added.
+            # Tools run without a question. On a machine that sets BOT_JOB_SANDBOX, shell commands
+            # run in the OS sandbox, under .config/copilot/settings.json: BOT_JOB_GITDIR lets a
+            # worktree commit there. Elsewhere, such as a VM, the machine is the boundary.
             gitdir = os.path.realpath(os.path.join(repo, git(repo, "rev-parse", "--git-common-dir"))) if repo else cwd
             # This machine's vaults, from BOT_VAULTS in ~/.config/bot/env. The rules name four.
             vaults = [v for v in os.environ.get("BOT_VAULTS", "").split(":") if v][:4]
             command = ["env", "BOT_JOB_GITDIR=" + gitdir]
             command += ["BOT_JOB_VAULT_%d=%s" % (i, v) for i, v in enumerate(vaults, 1)]
-            command += ["copilot", "--sandbox", "--allow-all-tools", "--add-dir", JOBS, "--add-dir", os.path.dirname(HERE)]
+            if os.environ.get("BOT_JOB_SANDBOX"):
+                command += ["copilot", "--sandbox", "--allow-all-tools"]
+            else:
+                command += ["COPILOT_ALLOW_ALL=true", "copilot", "--allow-all"]
+            # The brief and the skills are outside the worktree.
+            command += ["--add-dir", JOBS, "--add-dir", os.path.dirname(HERE)]
             for v in vaults:
                 command += ["--add-dir", v]
             command += (["--model", a.model] if a.model else []) + ["-i", prompt]
@@ -703,8 +708,12 @@ def cmd_handled(a):
 
 
 def cmd_pr(a):
-    """Deliver the job: push its branch and open a draft pull request. Runs outside any sandbox."""
-    j = load(a.name)
+    """Deliver the job: push its branch and open a draft pull request. The specialist runs it."""
+    name = a.name or os.environ.get("BOT_JOB")
+    if not name:
+        raise Problem("no job here. Run this in a job's tab, or name the job")
+    a.name = name
+    j = load(name)
     tree = j.get("worktree")
     if not tree or not j.get("branch"):
         raise Problem("'%s' has no branch of its own" % a.name)
@@ -1037,7 +1046,7 @@ def main():
     s.add_argument("name")
     s.add_argument("--lines", type=int, default=40)
     s = add("pr", cmd_pr, "push the job's branch and open a draft pull request")
-    s.add_argument("name")
+    s.add_argument("name", nargs="?", help="default: this tab's job")
     s.add_argument("--target", metavar="BRANCH", help="merge into this branch (default: the remote's default)")
     s.add_argument("--title", help="default: the last commit's subject")
     s.add_argument("--body", help="default: the job's last report")
