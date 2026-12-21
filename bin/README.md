@@ -38,11 +38,15 @@ by name. Until 2026-12-20 a bare `bot` did this. Keith changed it because Rex re
 |---|---|---|
 | `BOT_SESSION` | `bot` | tmux session name |
 | `BOT_AGENT` | `$BOTBOX_DEFAULT_AGENT`, else `claude` | command to run |
+| `BOT_VAULTS` | search `~/Vaults/*` and `~/*` | colon-separated vault folders. Replaces the search |
+| `BOT_WORK_VAULT` | the found vault named `BotVault` | the vault `bot work` reads |
 
 ### `bot where`
 
 Prints the host, the user, which tools are present, which are missing, and every Obsidian
-vault found under `$HOME` with its note count. Resolves symlinks and deduplicates.
+vault with its note count. A vault is any folder holding `.obsidian/`, in `~/Vaults/` or
+directly in `$HOME`. Set `BOT_VAULTS` to list the vault folders instead. Resolves symlinks and
+deduplicates.
 
 Written because an agent on a fresh host should check what exists rather than assume it.
 
@@ -56,7 +60,7 @@ Lists the work items in the vault's `Work/` folder, in three groups:
 | Ready | `status: next`, and every `depends_on` item is done |
 | Waiting | `status: blocked`, or `next` with a dependency not done |
 
-`PATH` defaults to `$BOT_WORK_VAULT`, else `~/BotVault`. Add `--all` to list done items, and
+`PATH` defaults to `$BOT_WORK_VAULT`, else the vault named `BotVault` that `bot where` finds. Add `--all` to list done items, and
 `--json` for machine-readable output. Exits non-zero when an item has a bad property or a
 dependency that is not a work item.
 

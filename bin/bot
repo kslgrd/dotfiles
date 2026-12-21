@@ -79,6 +79,22 @@ cmd_session() {
   fi
 }
 
+# Print each vault once, resolved. A vault is a folder holding .obsidian/.
+# $BOT_VAULTS, a colon-separated list of vault folders, replaces the search.
+# Otherwise look in ~/Vaults/ and directly in $HOME.
+find_vaults() {
+  local list v
+  if [[ -n "${BOT_VAULTS:-}" ]]; then
+    IFS=: read -r -a list <<< "$BOT_VAULTS"
+  else
+    list=("$HOME"/Vaults/* "$HOME"/*)
+  fi
+  for v in "${list[@]}"; do
+    [[ -d "$v/.obsidian" ]] || continue
+    (cd "$v" 2>/dev/null && pwd -P)
+  done | sort -u
+}
+
 # What is this machine, and what does it have? Answers the question an agent
 # asks on every fresh host, without guessing.
 cmd_where() {
@@ -95,17 +111,10 @@ cmd_where() {
     if ! command -v "$t" >/dev/null 2>&1; then printf '%s ' "$t"; fi
   done
   printf '\n'
-  # Dedupe: the globs overlap, and ~/Vault may be a symlink. Resolve, then sort -u.
-  # find -L follows the link; without it a symlinked vault reports zero notes.
   local resolved
-  resolved="$(
-    for v in "$HOME"/Vault "$HOME"/Vault* "$HOME"/BotVault "$HOME"/*Vault; do
-      [[ -d "$v/.obsidian" ]] || continue
-      cd "$v" 2>/dev/null && pwd -P
-    done | sort -u
-  )"
+  resolved="$(find_vaults)"
   if [[ -z "$resolved" ]]; then
-    printf 'vault    none found in %s\n' "$HOME"
+    printf 'vault    none found in %s\n' "${BOT_VAULTS:-$HOME/Vaults and $HOME}"
   else
     while IFS= read -r v; do
       [[ -n "$v" ]] || continue
@@ -123,7 +132,13 @@ main() {
     session)        cmd_session "$@" ;;
     vault)          exec "$HERE/bot-vault" "$@" ;;
     where)          cmd_where "$@" ;;
-    work)           exec "$HERE/bot-work" "$@" ;;
+    work)
+      # The ops vault is the one named BotVault, wherever this machine keeps it.
+      if [[ -z "${BOT_WORK_VAULT:-}" ]]; then
+        BOT_WORK_VAULT="$(find_vaults | grep '/BotVault$' | head -n 1 || true)"
+        [[ -n "$BOT_WORK_VAULT" ]] && export BOT_WORK_VAULT
+      fi
+      exec "$HERE/bot-work" "$@" ;;
     help|-h|--help) usage ;;
     *)              echo "bot: unknown command '$sub'" >&2; echo >&2; usage >&2; return 2 ;;
   esac
