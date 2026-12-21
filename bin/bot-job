@@ -468,9 +468,11 @@ def cmd_start(a):
         if a.command:
             command = ["sh", "-c", a.command, "job", prompt]
         elif a.harness == "copilot":
-            # COPILOT_ALLOW_ALL=true also trusts the folder. Its trust dialog looks idle to Rex.
-            # The brief and the skills are outside the worktree, so both folders are added.
-            command = ["env", "COPILOT_ALLOW_ALL=true", "copilot",
+            # Tools run without a question, but only in the OS sandbox. Its rules are in
+            # .config/copilot/settings.json. BOT_JOB_GITDIR lets a worktree commit. The brief
+            # and the skills are outside the worktree, so both folders are added.
+            gitdir = os.path.realpath(os.path.join(repo, git(repo, "rev-parse", "--git-common-dir"))) if repo else cwd
+            command = ["env", "BOT_JOB_GITDIR=" + gitdir, "copilot", "--sandbox", "--allow-all-tools",
                        "--add-dir", JOBS, "--add-dir", os.path.dirname(HERE)]
             command += (["--model", a.model] if a.model else []) + ["-i", prompt]
         else:

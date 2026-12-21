@@ -1,0 +1,26 @@
+{
+  "sandbox": {
+    "allowBypass": false,
+    "auth": {
+      "git": false,
+      "gh": false
+    },
+    "userPolicy": {
+      "filesystem": {
+        "readwritePaths": [
+          ".",
+          "$HOME/.local/state/bot",
+          "${BOT_JOB_GITDIR:-.}"
+        ],
+        "readonlyPaths": [
+          "$HOME/.dotfiles",
+          "$HOME/.config/bot",
+          "$HOME/.config/git"
+        ],
+        "deniedPaths": [
+          "$HOME/.ssh"
+        ]
+      }
+    }
+  }
+}

@@ -345,7 +345,9 @@ class JobTest(unittest.TestCase):
     def test_copilot_starts_without_a_dialog(self):
         self.start("cp", "--harness", "copilot", "--model", "gpt-5")
         command = json.load(open(os.path.join(self.fake, "cp.json")))["command"]
-        self.assertIn("COPILOT_ALLOW_ALL=true", command)
+        self.assertIn("--sandbox", command)
+        self.assertFalse([c for c in command if c.startswith("COPILOT_ALLOW_ALL")])
+        self.assertIn("BOT_JOB_GITDIR=" + os.path.realpath(os.path.join(self.repo, ".git")), command)
         self.assertEqual(command[command.index("-i") + 1].split()[0], "Read")
         self.assertIn(os.path.join(self.state, "jobs"), command)
         self.assertIn(ROOT, command)

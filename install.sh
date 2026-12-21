@@ -29,6 +29,7 @@ link "$D/.config/tmux/tmux.conf"    "$HOME/.config/tmux/tmux.conf"
 link "$D/.agents/STYLE.md" "$HOME/.agents/STYLE.md"
 link "$D/.agents/STYLE.md" "$HOME/.claude/STYLE.md"
 link "$D/.agents/STYLE.md" "$HOME/.copilot/STYLE.md"
+link "$D/.config/copilot/settings.json" "$HOME/.copilot/settings.json"
 
 # Commands on PATH. ~/.local/bin is ahead of the Nix profile in .zshrc, so this
 # bot is the one that answers on every machine, VM included.

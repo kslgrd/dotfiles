@@ -128,7 +128,18 @@ Each harness starts without a dialog, because a dialog at the start stops a job 
 | Harness | Starts as |
 |---|---|
 | `claude` | `claude --permission-mode auto`. `--permission-mode` changes it |
-| `copilot` | `copilot -i` with `COPILOT_ALLOW_ALL=true`. That allows every tool with no question, and trusts the worktree. `--add-dir` gives it the job folder and this repository, for the brief and the skills |
+| `copilot` | `copilot -i --sandbox --allow-all-tools`. Every tool runs with no question, but its shell commands run in the operating system's sandbox. `--add-dir` gives it the job folder and this repository, for the brief and the skills |
+
+The sandbox rules are in `.config/copilot/settings.json`, linked to `~/.copilot/settings.json`. A
+specialist's commands can write only to the worktree, `~/.local/state/bot` and the repository's
+`.git` folder, which `BOT_JOB_GITDIR` names. They can read this repository and `~/.config/bot`.
+They cannot read `~/.ssh`, the vaults or anything else in your home folder. They have no GitHub
+sign-in, so a Copilot specialist commits and does not push. The rules apply to your own Copilot
+sessions only when you turn the sandbox on.
+
+Each machine needs one step by hand: start `copilot` once in `~/.local/state/bot/worktrees` and
+choose "Yes, and remember this folder". Every worktree inside it is then trusted. Rex shows that
+question as idle, so a job that waits on it reports `silent` after 30 seconds.
 
 A message stays unread until `handled` moves it, so a closed session loses none. The watcher
 looks at every pane and pull request, and adds a message when:
