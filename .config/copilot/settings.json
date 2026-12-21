@@ -10,7 +10,11 @@
         "readwritePaths": [
           ".",
           "$HOME/.local/state/bot",
-          "${BOT_JOB_GITDIR:-.}"
+          "${BOT_JOB_GITDIR:-.}",
+          "${BOT_JOB_VAULT_1:-.}",
+          "${BOT_JOB_VAULT_2:-.}",
+          "${BOT_JOB_VAULT_3:-.}",
+          "${BOT_JOB_VAULT_4:-.}"
         ],
         "readonlyPaths": [
           "$HOME/.dotfiles",

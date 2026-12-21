@@ -343,7 +343,8 @@ class JobTest(unittest.TestCase):
         self.assertEqual(self.git(self.job()["cwd"], "branch", "--show-current"), "job/one")
 
     def test_copilot_starts_without_a_dialog(self):
-        self.start("cp", "--harness", "copilot", "--model", "gpt-5")
+        notes = os.path.join(self.tmp, "notes")
+        self.start("cp", "--harness", "copilot", "--model", "gpt-5", env={"BOT_VAULTS": notes})
         command = json.load(open(os.path.join(self.fake, "cp.json")))["command"]
         self.assertIn("--sandbox", command)
         self.assertFalse([c for c in command if c.startswith("COPILOT_ALLOW_ALL")])
@@ -352,6 +353,8 @@ class JobTest(unittest.TestCase):
         self.assertIn(os.path.join(self.state, "jobs"), command)
         self.assertIn(ROOT, command)
         self.assertIn("gpt-5", command)
+        self.assertIn("BOT_JOB_VAULT_1=" + notes, command)
+        self.assertIn(notes, command[command.index("--add-dir"):])
 
     def test_a_failed_start_leaves_nothing(self):
         open(os.path.join(self.fake, "refuse"), "w").close()

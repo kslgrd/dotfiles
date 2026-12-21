@@ -132,8 +132,9 @@ Each harness starts without a dialog, because a dialog at the start stops a job 
 
 The sandbox rules are in `.config/copilot/settings.json`, linked to `~/.copilot/settings.json`. A
 specialist's commands can write only to the worktree, `~/.local/state/bot` and the repository's
-`.git` folder, which `BOT_JOB_GITDIR` names. They can read this repository and `~/.config/bot`.
-They cannot read `~/.ssh`, the vaults or anything else in your home folder. They have no GitHub
+`.git` folder, which `BOT_JOB_GITDIR` names, and the vaults that `BOT_VAULTS` lists, up to four.
+They can read this repository and `~/.config/bot`. They cannot read `~/.ssh` or anything else in
+your home folder. They have no GitHub
 sign-in, so a Copilot specialist commits and does not push. The rules apply to your own Copilot
 sessions only when you turn the sandbox on.
 

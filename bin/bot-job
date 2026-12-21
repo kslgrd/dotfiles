@@ -472,8 +472,13 @@ def cmd_start(a):
             # .config/copilot/settings.json. BOT_JOB_GITDIR lets a worktree commit. The brief
             # and the skills are outside the worktree, so both folders are added.
             gitdir = os.path.realpath(os.path.join(repo, git(repo, "rev-parse", "--git-common-dir"))) if repo else cwd
-            command = ["env", "BOT_JOB_GITDIR=" + gitdir, "copilot", "--sandbox", "--allow-all-tools",
-                       "--add-dir", JOBS, "--add-dir", os.path.dirname(HERE)]
+            # This machine's vaults, from BOT_VAULTS in ~/.config/bot/env. The rules name four.
+            vaults = [v for v in os.environ.get("BOT_VAULTS", "").split(":") if v][:4]
+            command = ["env", "BOT_JOB_GITDIR=" + gitdir]
+            command += ["BOT_JOB_VAULT_%d=%s" % (i, v) for i, v in enumerate(vaults, 1)]
+            command += ["copilot", "--sandbox", "--allow-all-tools", "--add-dir", JOBS, "--add-dir", os.path.dirname(HERE)]
+            for v in vaults:
+                command += ["--add-dir", v]
             command += (["--model", a.model] if a.model else []) + ["-i", prompt]
         else:
             # Not --add-dir: it opens a dialog at the start that Claude Code does not report to Rex.
