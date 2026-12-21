@@ -112,7 +112,8 @@ uses it. The `coordinator` skill says how. It needs Rex.
 
 | Command | Does |
 |---|---|
-| `start NAME --as SPECIALIST --item NOTE` | Makes a worktree on branch `job/NAME`, opens a tab, and starts the agent on the work item. `--brief FILE` replaces `--item` for a job with no work item. `--harness claude` or `copilot` picks the agent, `--model` its model. `--command` runs any other. |
+| `start NAME --as SPECIALIST --item NOTE` | Makes a worktree on branch `job/NAME`, opens a tab, and starts the agent on the work item. `--brief FILE` replaces `--item` for a job with no work item. `--harness claude` or `copilot` picks the agent, `--model` its model. `--command` runs any other. `--branch` names the branch, for a project with its own branch rule. |
+| `pr NAME [--target BRANCH]` | Pushes the job's branch and opens a draft pull request: `gh` for GitHub, `az repos pr create` for Azure DevOps. It reads which from `origin`, an SSH host alias included. The coordinator runs it, outside any sandbox. Refuses work that is not committed. |
 | `report STATE 'line' [--pr URL] [--docs 'line']` | The specialist says how the job stands: `working`, `blocked`, `review`, `done` or `failed`. In a worktree, `review` needs `--docs`: which document changed, or why none did. |
 | `status` | Every open job on one screen, with what its pane shows now. |
 | `show NAME` | One job, with the end of its screen. |
@@ -163,7 +164,8 @@ as ended, and sends them no message. The watcher starts again at the next `bot j
 at boot.
 
 It sends a desktop notification when a message waits 10 minutes, or at once when no coordinator
-listens. Pull requests need `gh`. Another forge gets no pull request messages yet.
+listens. Pull requests need `gh` for GitHub, or `az` with its `azure-devops` extension for Azure DevOps.
+Another forge gets no pull request messages.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -175,7 +177,7 @@ listens. Pull requests need `gh`. Another forge gets no pull request messages ye
 | `BOT_JOB_PR_POLL` | 60 | seconds between two looks at the pull requests |
 | `BOT_JOB_WAIT` | 600 | seconds a message may wait before Keith gets a notification |
 
-Test it with `python3 tests/test_bot_job.py`. The tests use a stand-in for Rex and `gh`. Test
+Test it with `python3 tests/test_bot_job.py`. The tests use stand-ins for Rex, `gh` and `az`. Test
 `bot docs` with `python3 tests/test_bot_docs.py`.
 
 ### `bot vault <command> [PATH]`

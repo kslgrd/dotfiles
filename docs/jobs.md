@@ -22,7 +22,7 @@ flowchart LR
   C -- "start, tell" --> S[Specialist tab]
   S -- report --> I[(Inbox)]
   S -. "pane status" .-> W[Watcher]
-  G[GitHub pull request] -.-> W
+  G[Pull request: GitHub or Azure DevOps] -.-> W
   W --> I
   I -- follow --> C
   W -- "nobody listens, or 10 minutes unread" --> K
@@ -46,7 +46,8 @@ A message to a specialist is typed into its tab. A message from a specialist goe
 | It stopped without a report | A question in plain text looks like finished work to Rex |
 | No sign of work after 30 seconds | A startup screen can hold a new job |
 | Its program ended | A crash, a closed tab or a reboot |
-| A pull request merged, closed or failed its checks | Needs `gh`, so GitHub only |
+| A pull request merged or closed | `gh` for GitHub, `az` with its `azure-devops` extension for Azure DevOps |
+| A GitHub pull request failed its checks | Azure DevOps checks are not read |
 
 ## Use it
 
@@ -66,6 +67,6 @@ Run `install.sh` once. Open Claude Code in the project, in Rex. Say "Coordinate 
 
 - Each machine has its own jobs and inbox. One coordinator cannot see the jobs of another machine.
 - Claude Code and the Copilot CLI are tested as harnesses. Real specialists have run on macOS only.
-- Azure DevOps pull requests are not watched. There is no tmux version.
+- Azure DevOps checks are not read. There is no tmux version.
 - Scores, model suggestions, and checks of memory, disk and token limits are not built.
 - After a reboot, the watcher starts at the next `bot job` command.
