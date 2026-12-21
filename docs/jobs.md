@@ -1,0 +1,71 @@
+# How jobs work
+
+How a coordinator, its specialists and `bot job` work together.
+
+## The idea
+
+The tools remember. The coordinator judges. Keith decides what only he can decide.
+
+| Part | What it is |
+|---|---|
+| Coordinator | An agent session that Keith talks to. It writes briefs, starts jobs, answers questions and checks results |
+| Specialist | An agent session in its own Rex tab, with one brief. Today: developer, researcher, prototyper |
+| Job | One brief, one specialist, one tab. In a Git repository, also one worktree on branch `job/NAME` |
+| Inbox | A folder of messages. A message stays unread until someone marks it handled |
+| Watcher | A program in the tab `job-watcher`. It looks at every open job, and it is not an agent |
+
+## How a message travels
+
+```mermaid
+flowchart LR
+  K[Keith] <--> C[Coordinator]
+  C -- "start, tell" --> S[Specialist tab]
+  S -- report --> I[(Inbox)]
+  S -. "pane status" .-> W[Watcher]
+  G[GitHub pull request] -.-> W
+  W --> I
+  I -- follow --> C
+  W -- "nobody listens, or 10 minutes unread" --> K
+```
+
+A message to a specialist is typed into its tab. A message from a specialist goes to the inbox, and wakes the coordinator.
+
+## The life of a job
+
+1. Keith asks for something. The coordinator writes a brief and runs `bot job start`.
+2. The specialist reads its skill and the brief, then works.
+3. It reports `blocked`, `review`, `done` or `failed`. A `review` report says which document changed. The coordinator gets the message.
+4. The coordinator answers, checks the result, or brings the question to Keith.
+5. `bot job finish` closes the tab and removes the worktree. It refuses while work is not committed or not pushed.
+
+## What the watcher notices without a report
+
+| Event | Why it matters |
+|---|---|
+| A dialog is open | Only a person can answer it. The message names the tab |
+| It stopped without a report | A question in plain text looks like finished work to Rex |
+| No sign of work after 30 seconds | A startup screen can hold a new job |
+| Its program ended | A crash, a closed tab or a reboot |
+| A pull request merged, closed or failed its checks | Needs `gh`, so GitHub only |
+
+## Use it
+
+Run `install.sh` once. Open Claude Code in the project, in Rex. Say "Coordinate these for me", and give the jobs. `bot job status` shows everything on one screen.
+
+## Where things are
+
+| What | Where |
+|---|---|
+| Commands and settings | [`bin/README.md`](../bin/README.md), or `bot job --help` |
+| How the coordinator behaves and decides | [`.agents/skills/coordinator/SKILL.md`](../.agents/skills/coordinator/SKILL.md) |
+| The specialists | `.agents/skills/`. A skill with `capability: specialist` counts as one |
+| Jobs, inbox and worktrees | `~/.local/state/bot` on each machine |
+| Notes, one for each job | Off by default. `BOT_JOB_NOTES` names a folder |
+
+## Limits
+
+- Each machine has its own jobs and inbox. One coordinator cannot see the jobs of another machine.
+- Only Claude Code is tested as a harness. Real specialists have run on macOS only.
+- Azure DevOps pull requests are not watched. There is no tmux version.
+- Scores, model suggestions, and checks of memory, disk and token limits are not built.
+- After a reboot, the watcher starts at the next `bot job` command.

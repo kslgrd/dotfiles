@@ -103,6 +103,9 @@ skill audits that.
 
 ### `bot job <command>`
 
+[`docs/jobs.md`](../docs/jobs.md) explains how the coordinator, the specialists and these commands
+fit together.
+
 Hands a job to a specialist in its own Rex tab, and brings back what it reports. A coordinator
 uses it. The `coordinator` skill says how. It needs Rex.
 
