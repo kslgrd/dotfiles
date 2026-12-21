@@ -380,7 +380,7 @@ You are a {specialist}. Read `{skill}` first. Then do the task at the end of thi
 ```sh
 {bot} job report STATE 'one line: what happened, or what you need'
 ```
-{docs}
+
 | STATE | Use it when |
 |---|---|
 | `blocked` | You need an answer or a sign-in. Put the question and your recommended answer in the line |
@@ -395,11 +395,6 @@ You are a {specialist}. Read `{skill}` first. Then do the task at the end of thi
 ## Task
 
 {task}
-"""
-
-
-DOCS = """
-A `review` report also needs `--docs 'line'`: which document you changed, or why none needed it.
 """
 
 
@@ -464,7 +459,7 @@ def cmd_start(a):
         write(brief, RULES.format(
             name=a.name, specialist=a.specialist, skill=known[a.specialist][0], cwd=cwd, dir=here,
             branch=" It is a Git worktree on branch `%s`. Commit there." % branch if branch else "",
-            bot=shlex.quote(os.path.join(HERE, "bot")), docs=DOCS if branch else "", task=task.strip()))
+            bot=shlex.quote(os.path.join(HERE, "bot")), task=task.strip()))
         prompt = "Read %s and do it." % brief
         if a.command:
             command = ["sh", "-c", a.command, "job", prompt]

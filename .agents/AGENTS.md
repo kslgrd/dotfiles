@@ -38,7 +38,7 @@ A living document says what exists now. Keep it true while you work.
 3. Write in the present tense. Keep history, plans and status out. They belong in a decision, a
    problem, a work item or a session note.
 4. Give each fact one home. Document code beside the code, in the same pull request. Link to a
-   fact. Do not copy it.
+   fact. Do not copy it. Every session loads this file, so a skill or a brief never repeats it.
 5. When something new has several parts, write one overview that explains how they fit.
 6. Work is not finished while a document it touches is wrong. Say which document you changed, or
    why none needed it.
