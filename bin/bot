@@ -22,10 +22,21 @@ while [[ -L "$_src" ]]; do
 done
 HERE="$(cd -P "$(dirname "$_src")" && pwd)"
 
+# This machine's own settings and its part of the instructions. Not in Git: they say where
+# this machine keeps things, and this repository is public.
+BOT_CONFIG="${BOT_CONFIG:-$HOME/.config/bot}"
+if [[ -f "$BOT_CONFIG/env" ]]; then
+  set -a
+  # shellcheck disable=SC1091
+  . "$BOT_CONFIG/env"
+  set +a
+fi
+
 usage() {
   cat <<'USAGE'
 bot - agent CLI
 
+  bot agents               build the instructions every harness loads
   bot session              start or rejoin a tmux agent session.
                            Fallback for a machine without Rex.
   bot docs check [PATH]    find documents that do not match a repository
@@ -49,9 +60,7 @@ Vault commands:
   bot vault prune  [PATH] --apply remove approved ones, log the git ref
   bot vault fetch  [PATH]        force evicted iCloud files down
 
-Environment (bot session):
-  BOT_SESSION   tmux session name (default: bot)
-  BOT_AGENT     command to run    (default: $BOTBOX_DEFAULT_AGENT, else claude)
+This machine's settings are in ~/.config/bot/env. bin/README.md lists them.
 USAGE
 }
 
@@ -90,13 +99,13 @@ cmd_session() {
 
 # Print each vault once, resolved. A vault is a folder holding .obsidian/.
 # $BOT_VAULTS, a colon-separated list of vault folders, replaces the search.
-# Otherwise look in ~/Vaults/ and directly in $HOME.
+# Otherwise look directly in $HOME.
 find_vaults() {
   local list v
   if [[ -n "${BOT_VAULTS:-}" ]]; then
     IFS=: read -r -a list <<< "$BOT_VAULTS"
   else
-    list=("$HOME"/Vaults/* "$HOME"/*)
+    list=("$HOME"/*)
   fi
   for v in "${list[@]}"; do
     [[ -d "$v/.obsidian" ]] || continue
@@ -123,7 +132,7 @@ cmd_where() {
   local resolved
   resolved="$(find_vaults)"
   if [[ -z "$resolved" ]]; then
-    printf 'vault    none found in %s\n' "${BOT_VAULTS:-$HOME/Vaults and $HOME}"
+    printf 'vault    none found in %s\n' "${BOT_VAULTS:-$HOME}"
   else
     while IFS= read -r v; do
       [[ -n "$v" ]] || continue
@@ -134,22 +143,70 @@ cmd_where() {
   return 0
 }
 
+# The instructions every harness loads: the shared AGENTS.md, then this machine's part.
+# Built, not linked, because they are two files. The first line names both sources.
+SHARED="$(dirname "$HERE")/.agents/AGENTS.md"
+LOCAL_PART="$BOT_CONFIG/AGENTS.md"
+BUILT="$HOME/.agents/AGENTS.md"
+MARK="<!-- Built by bot agents from $SHARED and $LOCAL_PART. Edit those, then run bot agents. -->"
+
+cmd_agents() {
+  local claude="$HOME/.claude/CLAUDE.md" tmp
+  if [[ -f "$BUILT" && ! -L "$BUILT" ]] && ! head -n 1 "$BUILT" | grep -q '^<!-- Built by bot agents '; then
+    echo "bot agents: $BUILT was not built by bot agents. Leaving it." >&2
+    return 1
+  fi
+  mkdir -p "$(dirname "$BUILT")"
+  tmp="$(mktemp "$BUILT.XXXXXX")"
+  {
+    printf '%s\n\n' "$MARK"
+    cat "$SHARED"
+    printf '\n## This machine\n\n'
+    if [[ -f "$LOCAL_PART" ]]; then
+      # Drop the note's frontmatter and its title. The heading above replaces the title.
+      awk 'NR == 1 && $0 == "---" { fm = 1; next }
+           fm { if ($0 == "---") fm = 0; next }
+           !title && /^# / { title = 1; next }
+           !body && /^$/ { next }
+           { body = 1; print }' "$LOCAL_PART"
+    else
+      printf 'This machine has no part of its own: %s is missing.\n' "$LOCAL_PART"
+      printf 'Ask Keith where to keep notes before you write one.\n'
+    fi
+  } > "$tmp"
+  mv "$tmp" "$BUILT"   # mv replaces a symlink here, and never writes through it
+  if [[ -L "$claude" || ! -e "$claude" ]]; then
+    mkdir -p "$(dirname "$claude")"
+    ln -sfn "$BUILT" "$claude"
+  else
+    echo "bot agents: skip (exists, not a symlink): $claude" >&2
+  fi
+  echo "built $BUILT"
+}
+
+# Rebuild when a source is newer. Only a file this checkout built: a second checkout, such as a
+# worktree, must not replace the instructions the machine runs.
+agents_stale() {
+  [[ -f "$BUILT" && ! -L "$BUILT" ]] || return 1
+  [[ "$(head -n 1 "$BUILT")" == "$MARK" ]] || return 1
+  [[ "$SHARED" -nt "$BUILT" ]] && return 0
+  [[ -f "$LOCAL_PART" && "$LOCAL_PART" -nt "$BUILT" ]]
+}
+
 main() {
+  if agents_stale && cmd_agents >/dev/null; then
+    echo "bot: rebuilt $BUILT. A session that started earlier still has the old instructions." >&2
+  fi
   if [[ $# -eq 0 ]]; then usage; return; fi
   local sub="$1"; shift
   case "$sub" in
+    agents)         cmd_agents "$@" ;;
     session)        cmd_session "$@" ;;
     docs)           exec "$HERE/bot-docs" "$@" ;;
     job)            exec "$HERE/bot-job" "$@" ;;
     vault)          exec "$HERE/bot-vault" "$@" ;;
     where)          cmd_where "$@" ;;
-    work)
-      # The ops vault is the one named BotVault, wherever this machine keeps it.
-      if [[ -z "${BOT_WORK_VAULT:-}" ]]; then
-        BOT_WORK_VAULT="$(find_vaults | grep '/BotVault$' | head -n 1 || true)"
-        [[ -n "$BOT_WORK_VAULT" ]] && export BOT_WORK_VAULT
-      fi
-      exec "$HERE/bot-work" "$@" ;;
+    work)           exec "$HERE/bot-work" "$@" ;;
     help|-h|--help) usage ;;
     *)              echo "bot: unknown command '$sub'" >&2; echo >&2; usage >&2; return 2 ;;
   esac

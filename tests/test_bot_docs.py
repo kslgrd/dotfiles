@@ -30,7 +30,7 @@ class DocsTest(unittest.TestCase):
             os.chmod(full, 0o755)
 
     def check(self):
-        r = subprocess.run([BOT, "docs", "check", self.repo, "--json"], stdout=subprocess.PIPE,
+        r = subprocess.run([BOT, "docs", "check", self.repo, "--json"], env=dict(os.environ, BOT_CONFIG="/nonexistent"), stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, universal_newlines=True)
         self.assertIn(r.returncode, (0, 1), r.stderr)
         got = {(x["kind"], x["name"]) for x in json.loads(r.stdout)["found"]}

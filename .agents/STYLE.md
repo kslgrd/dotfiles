@@ -31,8 +31,8 @@ act on. It is also easier for Keith to scan.
 
 ### Words
 
-9. Use one word for one thing. Do not use synonyms for variety. The vault's `Glossary` note
-   holds the list of which word wins. Add a term to it when a second word for the same thing
+9. Use one word for one thing. Do not use synonyms for variety. The glossary that this
+   machine's part names holds the list of which word wins. Add a term to it when a second word for the same thing
    appears. This rule cannot be followed without that list.
 10. Keep a word to one part of speech. If "link" is a verb in a document, use "the link
     target" as the noun, not "link" again.

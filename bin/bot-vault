@@ -209,7 +209,7 @@ def cmd_stats(root, as_json):
 
 # ---------- prune ----------
 
-PRUNE_LOG = os.path.join("Gardening", "Prune Log.md")
+PRUNE_LOG = os.environ.get("BOT_PRUNE_LOG", "Prune Log.md")  # relative to the vault
 LOG_HEADER = """---
 type: gardening
 maturity: evergreen
@@ -429,7 +429,7 @@ def read_plan(path):
 def cmd_move(root, args):
     dests = {d.strip() for d in args.dest.split(",") if d.strip()}
     if not dests:
-        print("--dest is required, e.g. --dest lantern", file=sys.stderr)
+        print("--dest is required, e.g. --dest work", file=sys.stderr)
         return 2
     target = os.path.abspath(args.to)
     if target == root:
