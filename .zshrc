@@ -41,5 +41,17 @@ source "$DOTFILES/aliases.zsh"
 export PATH="$HOME/.local/bin:$PATH"
 typeset -U path   # keep each entry once: a nested shell (Rex, tmux) sources this file again
 
-# Welcome banner, interactive shells only
-[[ -o interactive ]] && (( $+commands[lolcat] )) && lolcat --force "$DOTFILES/banner.txt"
+# Welcome banner, interactive shells only. Each machine shows its own name, from
+# ~/.config/bot/banner.txt, outside Git. A machine without one shows its hostname, so no
+# machine ever shows another machine's name.
+if [[ -o interactive ]]; then
+  _show() { if (( $+commands[lolcat] )); then lolcat --force; else cat; fi; }
+  if [[ -f $HOME/.config/bot/banner.txt ]]; then
+    _show < "$HOME/.config/bot/banner.txt"
+  elif (( $+commands[figlet] )); then
+    figlet "${HOST%%.*}" | _show
+  else
+    print -r -- "${HOST%%.*}" | _show
+  fi
+  unfunction _show
+fi
