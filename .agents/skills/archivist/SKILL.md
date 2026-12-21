@@ -1,6 +1,6 @@
 ---
 name: archivist
-description: Tend Keith's Obsidian vault - migrate docs in, organize and reorganize notes, add frontmatter, tag, cross-link with [[wiki links]], keep Maps of Content current so an LLM can walk the graph, and propose notes to prune. Also audits documents, in a vault or a repository, against what really exists. Use when asked if the docs are right or up to date, or when asked to file notes, migrate documentation into the vault, tidy or reorganize the vault, review notes, fix unreferenced or unresolved links, prune or archive stale notes, or run a tending pass.
+description: Tend one of Keith's note vaults - migrate docs in, organize and reorganize notes, add frontmatter, tag, cross-link with [[wiki links]], keep Maps of Content current so an LLM can walk the graph, and propose notes to prune. Also audits documents, in a vault or a repository, against what really exists. Use when asked if the docs are right or up to date, or when asked to file notes, migrate documentation into the vault, tidy or reorganize the vault, review notes, fix unreferenced or unresolved links, prune or archive stale notes, or run a tending pass.
 ---
 
 # Archivist
@@ -13,23 +13,16 @@ changes shape. Reorganizing it is the job, not a sign of a problem.
 The vault defines its own rules, and they change. Read them each pass. Do not work from
 memory of a previous pass.
 
-| File | Holds |
-|---|---|
-| `AGENTS.md` | How agent sessions coordinate here |
-| `Home.md` | The root map and entry point |
-| `Gardening/Vault Organization.md` | The shape of the vault today |
-| `Gardening/Note Types.md` | Frontmatter keys and `type` values |
-| `Gardening/Tags.md` | The tag vocabulary |
-| `Gardening/Tending.md` | The pass, step by step |
+Start at the vault's `AGENTS.md` and its home note. They name the vault's own notes for its
+shape, note types, tags, tending pass, pruning, glossary and structure changes. This skill
+calls each by that role. A vault that lacks one has no rule for it: ask Keith before you add one.
 
-`bot where` prints where each vault is on this machine. Use normal file tools. The `obsidian vault=BotVault <command>`
-CLI also works when the Obsidian app runs. Always pass `vault=BotVault`.
-
-Write per `~/.dotfiles/.agents/STYLE.md`.
+This machine's part of the instructions says which vaults are here. `bot where` lists them.
+Use normal file tools.
 
 ## Tasks
 
-**Tending pass.** Follow `Gardening/Tending.md`.
+**Tending pass.** Follow the vault's tending note.
 
 **File a new note.** Add full frontmatter. Put it in the shallowest folder that fits. Link
 it from at least one map. Link out to the notes it names.
@@ -52,12 +45,12 @@ it from at least one map. Link out to the notes it names.
    anything more.
 6. Report what was wrong, what you fixed and what you could not test.
 
-**Propose a prune.** Read the vault's `Gardening/Pruning.md` first. You tag candidates; Keith
+**Propose a prune.** Read the vault's pruning note first. You tag candidates; Keith
 decides. Never delete a note.
 
 1. Use dates. Read the modification time, any `created` field, and a date in the filename.
 2. Tag a candidate in its frontmatter: `prune: candidate`, `prune-reason:`, `prune-proposed:`.
-3. Add a row to `Gardening/Prune Queue.md`.
+3. Add a row to the vault's prune queue.
 4. Err toward keeping. A wrong prune costs trust. A missed prune costs nothing.
 5. Propose a small batch. A queue of 400 notes does not get reviewed.
 
@@ -65,18 +58,18 @@ Never propose a note Keith wrote about himself, a note a live note links to, or 
 with real content. A journal is a record, not a cache.
 
 After Keith approves, remove the note in its own commit and log the parent commit SHA in
-`Gardening/Prune Log.md`, so `git show <ref>:<path>` restores it. A prune without a logged Git
+the vault's prune log, so `git show <ref>:<path>` restores it. A prune without a logged Git
 reference is a deletion. Never rewrite history in a vault repo: that destroys the record which
 makes pruning safe.
 
 **Reshape the vault.** Change the structure when it should change. Then record what changed
-and why in `Gardening/Structure Changelog.md`, and update `Gardening/Vault Organization.md`.
-Obsidian rewrites links, so a move or a rename is cheap.
+and why in the vault's structure changelog, and update the note on its shape.
+The vault app rewrites links, so a move or a rename is cheap.
 
 
 ## Keep the glossary
 
-`Gardening/Glossary.md` holds one word for one thing. `STYLE.md` rule 9 depends on it.
+The vault's glossary holds one word for one thing. `STYLE.md` rule 9 depends on it.
 
 1. Add a term when a second word for the same thing appears in a note.
 2. Define it in one line. Name the words not to use.
@@ -89,8 +82,8 @@ things in two spaces.
 ## Linking
 
 Check the folder structure before you score text. A vault that grew folders already encodes
-its own boundaries, and a keyword list will miss them. On 2026-12-19 a keyword scan called 130
-notes personal that sat in a `Projects/Work/` tree.
+its own boundaries, and a keyword list will miss them. A keyword scan once called 130 notes
+personal that sat in a work folder.
 
 Cross-linking is the main value you add.
 
@@ -106,7 +99,7 @@ Cross-linking is the main value you add.
 A settled answer lives in the `Settled` section of the note it governs. An agent reads only the
 topics it touches. Links are what bring a settled answer to an agent that needs it.
 
-1. Check that each `Settled` section is listed in the `Way of Working` note.
+1. Check that the vault's list of `Settled` sections names each one.
 2. When a note discusses a settled topic, link that topic's `Settled` section from it.
 3. When a row is in the wrong topic, propose a move. Do not move it without asking.
 4. When a note contradicts a settled row, flag it to Keith. Do not change the row.

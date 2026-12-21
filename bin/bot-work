@@ -12,7 +12,7 @@ Portable by design: Python 3.9+, standard library only. Read-only.
 Usage:
   work [PATH] [--all] [--json]
 
-PATH is the vault. It defaults to $BOT_WORK_VAULT, else ~/BotVault.
+PATH is the vault. It defaults to $BOT_WORK_VAULT.
 --all also lists done and dropped items.
 Exit code 1 if the vault has no Work/ folder or an item has a bad property.
 """
@@ -113,10 +113,12 @@ def load(vault):
 
 def main():
     ap = argparse.ArgumentParser(prog="bot work", description="List the work items in a vault.")
-    ap.add_argument("path", nargs="?", default=os.environ.get("BOT_WORK_VAULT", os.path.expanduser("~/BotVault")))
+    ap.add_argument("path", nargs="?", default=os.environ.get("BOT_WORK_VAULT"))
     ap.add_argument("--all", action="store_true", help="also list done and dropped items")
     ap.add_argument("--json", action="store_true", help="machine-readable output")
     a = ap.parse_args()
+    if not a.path:
+        ap.error("give the vault's PATH, or set BOT_WORK_VAULT in ~/.config/bot/env")
 
     items, problems = load(a.path)
     key = lambda it: (it["priority"], it["title"].lower())

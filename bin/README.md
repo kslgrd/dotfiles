@@ -30,6 +30,21 @@ at the end.
 
 With no arguments, prints help. It starts nothing.
 
+### `bot agents`
+
+Builds `~/.agents/AGENTS.md`, the instructions every harness loads, and links
+`~/.claude/CLAUDE.md` to it. The file holds `.agents/AGENTS.md` from this repository, then this
+machine's part, `~/.config/bot/AGENTS.md`, under the heading `This machine`. It drops the
+part's frontmatter and title. Without a part, the file says that none exists.
+
+The shared file names no private place. This machine's part says where this machine keeps its
+work, decisions and notes. Each machine describes only itself.
+
+`install.sh` runs it. After that, every `bot` command rebuilds the file when a source is newer,
+and says so. A session reads its instructions when it starts, so an open session keeps the old
+ones. It leaves alone a file that `bot agents` did not build, and a file built from another
+checkout.
+
 ### `bot session`
 
 Starts or rejoins a persistent agent session in tmux. Rex is the multiplexer on Keith's
@@ -40,14 +55,12 @@ by name. Until 2026-12-20 a bare `bot` did this. Keith changed it because Rex re
 |---|---|---|
 | `BOT_SESSION` | `bot` | tmux session name |
 | `BOT_AGENT` | `$BOTBOX_DEFAULT_AGENT`, else `claude` | command to run |
-| `BOT_VAULTS` | search `~/Vaults/*` and `~/*` | colon-separated vault folders. Replaces the search |
-| `BOT_WORK_VAULT` | the found vault named `BotVault` | the vault `bot work` reads |
 
 ### `bot where`
 
 Prints the host, the user, which tools are present, which are missing, and every Obsidian
-vault with its note count. A vault is any folder holding `.obsidian/`, in `~/Vaults/` or
-directly in `$HOME`. Set `BOT_VAULTS` to list the vault folders instead. Resolves symlinks and
+vault with its note count. A vault is any folder holding `.obsidian/`, directly in `$HOME`. Set
+`BOT_VAULTS` to list the vault folders instead. Resolves symlinks and
 deduplicates.
 
 Written because an agent on a fresh host should check what exists rather than assume it.
@@ -62,7 +75,7 @@ Lists the work items in the vault's `Work/` folder, in three groups:
 | Ready | `status: next`, and every `depends_on` item is done |
 | Waiting | `status: blocked`, or `next` with a dependency not done |
 
-`PATH` defaults to `$BOT_WORK_VAULT`, else the vault named `BotVault` that `bot where` finds. Add `--all` to list done items, and
+`PATH` defaults to `$BOT_WORK_VAULT`. Without either, it stops and says so. Add `--all` to list done items, and
 `--json` for machine-readable output. Exits non-zero when an item has a bad property or a
 dependency that is not a work item.
 
@@ -152,7 +165,22 @@ hook or a pre-commit check.
 Add `--json` to `doctor` and `stats` for machine-readable output.
 
 `prune --apply` refuses to run unless the vault is a Git repository with a clean working tree.
-A prune without a recoverable commit is a deletion. See the vault's `Gardening/Pruning.md`.
+A prune without a recoverable commit is a deletion. The log is `$BOT_PRUNE_LOG` in the vault.
+
+## This machine's settings
+
+`bot` reads `~/.config/bot/env` before it runs a command, when the file exists. The file sets
+shell variables. It is not in Git, because it says where this machine keeps things. Set
+`BOT_CONFIG` to use another folder.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `BOT_VAULTS` | search `$HOME` | colon-separated vault folders. Replaces the search |
+| `BOT_WORK_VAULT` | none | the vault `bot work` reads |
+| `BOT_PRUNE_LOG` | `Prune Log.md` | the prune log, relative to the vault |
+| `BOT_JOB_NOTES` | none | a vault folder for job notes. See `bot job` |
+
+The same folder holds this machine's part of the instructions, `AGENTS.md`. See `bot agents`.
 
 ## Rules for adding a command
 
@@ -167,7 +195,8 @@ A prune without a recoverable commit is a deletion. See the vault's `Gardening/P
 5. **Exit non-zero on failure**, so a hook or CI can use it.
 6. **Read-only unless the name says otherwise.** A command that changes or deletes anything
    states what it will do and refuses to run when it cannot be undone.
-7. **Take a path argument.** Never hardcode a vault, host or account.
+7. **Take a path argument.** Never hardcode a vault, host or account. A default that differs by
+   machine goes in `~/.config/bot/env`.
 
 ## Known overlap
 
@@ -177,4 +206,4 @@ now provide the same command. On a VM, PATH order decides, and `~/.local/bin` wi
 They no longer behave the same. BotBox's `bot` starts tmux with no arguments. This one prints
 help, and starts tmux only as `bot session`. The tmux logic is a copy of that script. It
 should not stay duplicated. Either BotBox stops shipping `bot`, or this file defers to it.
-That is Keith's call, recorded in the BotVault problem on resident boundaries.
+That is Keith's call, and still open.

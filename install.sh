@@ -19,10 +19,10 @@ link "$D/.config/starship.toml"     "$HOME/.config/starship.toml"
 link "$D/.config/tmux/tmux.conf"    "$HOME/.config/tmux/tmux.conf"
 
 # Shared agent layer: the same instructions and skills on every machine. Harnesses read
-# these from fixed paths in $HOME, so they are linked rather than copied. Per-skill links
-# (not a whole-directory link) so skills installed by other tools survive alongside these.
-link "$D/.agents/AGENTS.md" "$HOME/.agents/AGENTS.md"
-link "$D/.agents/AGENTS.md" "$HOME/.claude/CLAUDE.md"
+# these from fixed paths in $HOME. Skills are linked one by one, so skills installed by other
+# tools survive alongside these. The instructions are built: `bot agents` adds this machine's
+# own part to AGENTS.md, and links ~/.claude/CLAUDE.md to the result.
+"$D/bin/bot" agents || true
 
 # STYLE.md goes beside each copy of AGENTS.md. AGENTS.md links it as a sibling, so
 # without this the link breaks in the installed location.

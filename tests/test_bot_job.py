@@ -81,7 +81,7 @@ class JobTest(unittest.TestCase):
                 f.write(text)
             os.chmod(p, 0o755)
         self.env = {k: v for k, v in os.environ.items() if not k.startswith(("BOT_", "REX_", "GIT_"))}
-        self.env.update(PATH=bin_ + os.pathsep + os.environ["PATH"], FAKE_REX=self.fake,
+        self.env.update(BOT_CONFIG=os.path.join(self.tmp, "no-config"), PATH=bin_ + os.pathsep + os.environ["PATH"], FAKE_REX=self.fake,
                         BOT_JOB_STATE=self.state, BOT_JOB_POLL="0.1", BOT_JOB_SETTLE="0.2",
                         BOT_JOB_PR_POLL="0.2", BOT_JOB_WAIT="600")
         self.origin = os.path.join(self.tmp, "origin.git")
