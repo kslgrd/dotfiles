@@ -42,10 +42,16 @@ export PATH="$HOME/.local/bin:$PATH"
 typeset -U path   # keep each entry once: a nested shell (Rex, tmux) sources this file again
 
 # Welcome banner, interactive shells only. Each machine shows its own name, from
-# ~/.config/bot/banner.txt, outside Git. A machine without one shows the shared banner.
-if [[ -o interactive ]] && (( $+commands[lolcat] )); then
-  _banner="$HOME/.config/bot/banner.txt"
-  [[ -f $_banner ]] || _banner="$DOTFILES/banner.txt"
-  lolcat --force "$_banner"
-  unset _banner
+# ~/.config/bot/banner.txt, outside Git. A machine without one shows its hostname, so no
+# machine ever shows another machine's name.
+if [[ -o interactive ]]; then
+  _show() { if (( $+commands[lolcat] )); then lolcat --force; else cat; fi; }
+  if [[ -f $HOME/.config/bot/banner.txt ]]; then
+    _show < "$HOME/.config/bot/banner.txt"
+  elif (( $+commands[figlet] )); then
+    figlet "${HOST%%.*}" | _show
+  else
+    print -r -- "${HOST%%.*}" | _show
+  fi
+  unfunction _show
 fi
