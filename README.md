@@ -69,4 +69,5 @@ machine's Nix repo. Secrets belong in neither.
 | `.config/brewfile/Brewfile` | everything installed via Homebrew |
 | `.agents/` | shared agent instructions, style guide and skills |
 | `bin/` | the `bot` command. See [`bin/README.md`](bin/README.md) |
+| `docs/` | how the parts fit. [`docs/jobs.md`](docs/jobs.md): the coordinator and its specialists |
 | `tests/` | tests for `bot` |

@@ -62,6 +62,7 @@ class DocsTest(unittest.TestCase):
         self.put(".gitignore", "bin/built\n")
         self.put("docs/adr/1.md", "[x](gone.md) `bin/old`")
         self.put("docs/plans/1.md", "`bin/new`")
+        self.put("docs/guide.md", "Put it in a file, e.g. `bin/yours`.")
         self.put("README.md", "`bin/built`\n```\n[x](gone.md)\n```\n`[x](gone.md)`")
         self.assertEqual(self.check(), set())
 

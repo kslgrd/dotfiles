@@ -452,7 +452,8 @@ def cmd_start(a):
                 if seen.stdout.strip():
                     raise Problem("branch %s already exists on the remote. Another machine may have this job" % branch)
             cwd = os.path.join(STATE, "worktrees", a.name)
-            git(repo, "worktree", "add", "-b", branch, cwd, a.base or "HEAD", timeout=300)
+            with locked("worktree"):  # git fails when two worktrees are added at once
+                git(repo, "worktree", "add", "-b", branch, cwd, a.base or "HEAD", timeout=300)
             made_tree = True
         brief = os.path.join(here, "brief.md")
         write(os.path.join(here, "task.md"), task)
