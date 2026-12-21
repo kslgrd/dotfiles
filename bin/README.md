@@ -112,7 +112,8 @@ uses it. The `coordinator` skill says how. It needs Rex.
 
 | Command | Does |
 |---|---|
-| `start NAME --as SPECIALIST --item NOTE` | Makes a worktree on branch `job/NAME`, opens a tab, and starts the agent on the work item. `--brief FILE` replaces `--item` for a job with no work item. `--harness claude` or `copilot` picks the agent, `--model` its model. `--command` runs any other. |
+| `start NAME --as SPECIALIST --item NOTE` | Makes a worktree on branch `job/NAME`, opens a tab, and starts the agent on the work item. `--brief FILE` replaces `--item` for a job with no work item. `--harness claude` or `copilot` picks the agent, `--model` its model. `--command` runs any other. `--branch` names the branch, for a project with its own branch rule. |
+| `pr [NAME] [--target BRANCH]` | Pushes the job's branch and opens a draft pull request: `gh` for GitHub, `az repos pr create` for Azure DevOps. It reads which from `origin`, an SSH host alias included. The specialist runs it when its work is committed. Refuses work that is not committed. |
 | `report STATE 'line' [--pr URL] [--docs 'line']` | The specialist says how the job stands: `working`, `blocked`, `review`, `done` or `failed`. In a worktree, `review` needs `--docs`: which document changed, or why none did. |
 | `status` | Every open job on one screen, with what its pane shows now. |
 | `show NAME` | One job, with the end of its screen. |
@@ -128,15 +129,18 @@ Each harness starts without a dialog, because a dialog at the start stops a job 
 | Harness | Starts as |
 |---|---|
 | `claude` | `claude --permission-mode auto`. `--permission-mode` changes it |
-| `copilot` | `copilot -i --sandbox --allow-all-tools`. Every tool runs with no question, but its shell commands run in the operating system's sandbox. `--add-dir` gives it the job folder and this repository, for the brief and the skills |
+| `copilot` | `copilot -i --allow-all`: every tool, path and site, with no question. With `BOT_JOB_SANDBOX` set: `copilot -i --sandbox --allow-all-tools` instead. `--add-dir` gives it the job folder and this repository, for the brief and the skills |
 
-The sandbox rules are in `.config/copilot/settings.json`, linked to `~/.copilot/settings.json`. A
-specialist's commands can write only to the worktree, `~/.local/state/bot` and the repository's
-`.git` folder, which `BOT_JOB_GITDIR` names, and the vaults that `BOT_VAULTS` lists, up to four.
-They can read this repository and `~/.config/bot`. They cannot read `~/.ssh` or anything else in
-your home folder. They have no GitHub
-sign-in, so a Copilot specialist commits and does not push. The rules apply to your own Copilot
-sessions only when you turn the sandbox on.
+A VM is its own boundary, so a specialist there runs with every permission. A machine where that is
+too much, such as a laptop, sets `BOT_JOB_SANDBOX=1` in `~/.config/bot/env`. Its Copilot specialists
+then run shell commands in the operating system's sandbox, under the rules in
+`.config/copilot/settings.json`, linked to `~/.copilot/settings.json`. Those commands can write only
+to the worktree, `~/.local/state/bot`, the repository's `.git` folder, which `BOT_JOB_GITDIR` names,
+and the vaults that `BOT_VAULTS` lists, up to four. They can read this repository and
+`~/.config/bot`. They cannot read `~/.ssh` or anything else in the home folder. The sandbox gives
+them no sign-in, so `bot job pr` fails inside it: the specialist reports `blocked`, and the
+coordinator runs `bot job pr NAME`. The rules apply to your own Copilot sessions only when you turn
+the sandbox on.
 
 Each machine needs one step by hand: start `copilot` once in `~/.local/state/bot/worktrees` and
 choose "Yes, and remember this folder". Every worktree inside it is then trusted. Rex shows that
@@ -147,7 +151,7 @@ what it finds under `## Notes` in the item. `bot job` keeps the item's `status` 
 `blocked` while the job waits) and its `job_` properties: `job_state`, `job_needs`, `job_branch`,
 `job_pr` and the rest. It adds a line under `## Job log` at each change. It changes nothing else
 in the note, and it does not close the item: the coordinator does that after review. The item must
-be in a vault that `BOT_VAULTS` lists, so a sandboxed specialist can write to it.
+be in a vault that `BOT_VAULTS` lists, so a specialist in the sandbox can write to it.
 
 A message stays unread until `handled` moves it, so a closed session loses none. The watcher
 looks at every pane and pull request, and adds a message when:
@@ -163,7 +167,8 @@ as ended, and sends them no message. The watcher starts again at the next `bot j
 at boot.
 
 It sends a desktop notification when a message waits 10 minutes, or at once when no coordinator
-listens. Pull requests need `gh`. Another forge gets no pull request messages yet.
+listens. Pull requests need `gh` for GitHub, or `az` with its `azure-devops` extension for Azure DevOps.
+Another forge gets no pull request messages.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -175,7 +180,7 @@ listens. Pull requests need `gh`. Another forge gets no pull request messages ye
 | `BOT_JOB_PR_POLL` | 60 | seconds between two looks at the pull requests |
 | `BOT_JOB_WAIT` | 600 | seconds a message may wait before Keith gets a notification |
 
-Test it with `python3 tests/test_bot_job.py`. The tests use a stand-in for Rex and `gh`. Test
+Test it with `python3 tests/test_bot_job.py`. The tests use stand-ins for Rex, `gh` and `az`. Test
 `bot docs` with `python3 tests/test_bot_docs.py`.
 
 ### `bot vault <command> [PATH]`
@@ -209,6 +214,7 @@ shell variables. It is not in Git, because it says where this machine keeps thin
 | `BOT_WORK_VAULT` | none | the vault `bot work` reads |
 | `BOT_PRUNE_LOG` | `Prune Log.md` | the prune log, relative to the vault |
 | `BOT_JOB_NOTES` | none | a vault folder for job notes, for a job with no work item. See `bot job` |
+| `BOT_JOB_SANDBOX` | none | set it to run Copilot specialists in the sandbox. See `bot job` |
 | `BOT_MACHINE` | the hostname | this machine's name, as its note in the vault gives it. A job records it |
 
 The same folder holds this machine's part of the instructions, `AGENTS.md`. See `bot agents`.

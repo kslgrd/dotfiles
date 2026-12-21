@@ -27,6 +27,7 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.parse
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 REPO = os.path.dirname(HERE)
@@ -491,7 +492,7 @@ def cmd_start(a):
     inside = run("git", "-C", folder, "rev-parse", "--show-toplevel")
     repo = inside.stdout.strip() if inside.returncode == 0 else None
     use_tree = bool(repo) and not a.no_worktree
-    branch = "job/" + a.name if use_tree else None
+    branch = (a.branch or "job/" + a.name) if use_tree else None
     here = job_dir(a.name)
     os.makedirs(JOBS, exist_ok=True)
     try:
@@ -524,15 +525,20 @@ def cmd_start(a):
         if a.command:
             command = ["sh", "-c", a.command, "job", prompt]
         elif a.harness == "copilot":
-            # Tools run without a question, but only in the OS sandbox. Its rules are in
-            # .config/copilot/settings.json. BOT_JOB_GITDIR lets a worktree commit. The brief
-            # and the skills are outside the worktree, so both folders are added.
+            # Tools run without a question. On a machine that sets BOT_JOB_SANDBOX, shell commands
+            # run in the OS sandbox, under .config/copilot/settings.json: BOT_JOB_GITDIR lets a
+            # worktree commit there. Elsewhere, such as a VM, the machine is the boundary.
             gitdir = os.path.realpath(os.path.join(repo, git(repo, "rev-parse", "--git-common-dir"))) if repo else cwd
             # This machine's vaults, from BOT_VAULTS in ~/.config/bot/env. The rules name four.
             vaults = [v for v in os.environ.get("BOT_VAULTS", "").split(":") if v][:4]
             command = ["env", "BOT_JOB_GITDIR=" + gitdir]
             command += ["BOT_JOB_VAULT_%d=%s" % (i, v) for i, v in enumerate(vaults, 1)]
-            command += ["copilot", "--sandbox", "--allow-all-tools", "--add-dir", JOBS, "--add-dir", os.path.dirname(HERE)]
+            if os.environ.get("BOT_JOB_SANDBOX"):
+                command += ["copilot", "--sandbox", "--allow-all-tools"]
+            else:
+                command += ["COPILOT_ALLOW_ALL=true", "copilot", "--allow-all"]
+            # The brief and the skills are outside the worktree.
+            command += ["--add-dir", JOBS, "--add-dir", os.path.dirname(HERE)]
             for v in vaults:
                 command += ["--add-dir", v]
             command += (["--model", a.model] if a.model else []) + ["-i", prompt]
@@ -701,6 +707,51 @@ def cmd_handled(a):
     print("handled %d" % len(ids))
 
 
+def cmd_pr(a):
+    """Deliver the job: push its branch and open a draft pull request. The specialist runs it."""
+    name = a.name or os.environ.get("BOT_JOB")
+    if not name:
+        raise Problem("no job here. Run this in a job's tab, or name the job")
+    a.name = name
+    j = load(name)
+    tree = j.get("worktree")
+    if not tree or not j.get("branch"):
+        raise Problem("'%s' has no branch of its own" % a.name)
+    if git(tree, "status", "--porcelain"):
+        raise Problem("the worktree has changes that are not committed. Ask the specialist to commit")
+    if not git(tree, "log", "--oneline", "%s..HEAD" % j["base"]):
+        raise Problem("the branch has no commits yet")
+    pushed = run("git", "-C", tree, "push", "-q", "-u", "origin", j["branch"], timeout=180)
+    if pushed.returncode:
+        raise Problem("git push failed: %s" % one_line(pushed.stderr, 300))
+    title = a.title or git(tree, "log", "-1", "--format=%s")
+    body = a.body or j.get("summary") or title
+    f = forge(j["repo"])
+    if f["kind"] == "azure":
+        target = a.target
+        if not target:
+            ref = run("git", "-C", j["repo"], "symbolic-ref", "--short", "refs/remotes/origin/HEAD").stdout.strip()
+            target = ref.split("/", 1)[1] if "/" in ref else ""
+        if not target:
+            raise Problem("give --target: the remote's default branch is not known here")
+        r = run("az", "repos", "pr", "create", "--draft", "--org", f["org"], "--project", f["project"],
+                "--repository", f["repo"], "--source-branch", j["branch"], "--target-branch", target,
+                "--title", title, "--description", body, "-o", "json", timeout=120)
+        if r.returncode:
+            raise Problem("az repos pr create failed: %s" % one_line(r.stderr, 300))
+        url = azure_url(f, json.loads(r.stdout)["pullRequestId"])
+    elif f["kind"] == "github":
+        cmd = ["gh", "pr", "create", "--draft", "--head", j["branch"], "--title", title, "--body", body]
+        r = run(*(cmd + (["--base", a.target] if a.target else [])), cwd=tree, timeout=120)
+        if r.returncode:
+            raise Problem("gh pr create failed: %s" % one_line(r.stderr, 300))
+        url = r.stdout.strip().split("\n")[-1]
+    else:
+        raise Problem("pushed %s. The remote is neither GitHub nor Azure DevOps, so no pull request" % j["branch"])
+    change(a.name, log="Pull request: " + url, pr=url)
+    print(url)
+
+
 def cmd_tell(a):
     j = load(a.name)
     if j["state"] in CLOSED:
@@ -833,29 +884,80 @@ def look_at_pane(j):
         announce("stopped", name, "It stopped without a report.")
 
 
+AZURE_HOSTS = ("dev.azure.com", "visualstudio.com")
+
+
+def forge(repo):
+    """Where the repository's `origin` lives: GitHub, Azure DevOps, or neither."""
+    r = run("git", "-C", repo, "remote", "get-url", "origin")
+    url = r.stdout.strip() if r.returncode == 0 else ""
+    m = (re.match(r"https://(?:[^@/]+@)?dev\.azure\.com/([^/]+)/([^/]+)/_git/([^/?#]+)", url)
+         or re.match(r"https://([^./@]+)\.visualstudio\.com/(?:DefaultCollection/)?([^/]+)/_git/([^/?#]+)", url))
+    parts = m.groups() if m else None
+    s = re.match(r"(?:[^@/]+@)?([^:/]+):v3/([^/]+)/([^/]+)/([^/]+?)(?:\.git)?$", url)
+    if s and not parts:
+        # An SSH remote may use a host alias from ~/.ssh/config. Ask ssh what it points to.
+        host = s.group(1)
+        if not host.endswith(AZURE_HOSTS):
+            found = re.findall(r"(?m)^hostname (\S+)", run("ssh", "-G", host, timeout=10).stdout)
+            host = found[0] if found else ""
+        if host.endswith(AZURE_HOSTS):
+            parts = s.groups()[1:]
+    if parts:
+        org, project, name = (urllib.parse.unquote(x) for x in parts)
+        return {"kind": "azure", "org": "https://dev.azure.com/" + org, "project": project, "repo": name}
+    return {"kind": "github" if "github.com" in url else None}
+
+
+def azure_url(f, pid):
+    q = urllib.parse.quote
+    return "%s/%s/_git/%s/pullrequest/%s" % (f["org"], q(f["project"]), q(f["repo"]), pid)
+
+
+def find_pr(j):
+    """The job's pull request as {url, state, head, bad}, or None. State: OPEN, MERGED or CLOSED."""
+    f = forge(j["repo"])
+    if f["kind"] == "azure":
+        r = run("az", "repos", "pr", "list", "--org", f["org"], "--project", f["project"],
+                "--repository", f["repo"], "--source-branch", j["branch"], "--status", "all",
+                "-o", "json", timeout=60)
+        prs = json.loads(r.stdout or "[]") if r.returncode == 0 else []
+        if not prs:
+            return None
+        pr = max(prs, key=lambda p: p["pullRequestId"])
+        state = {"completed": "MERGED", "abandoned": "CLOSED"}.get(pr.get("status"), "OPEN")
+        head = (pr.get("lastMergeSourceCommit") or {}).get("commitId") or ""
+        return {"url": azure_url(f, pr["pullRequestId"]), "state": state, "head": head, "bad": []}
+    fields = "url,state,headRefOid,statusCheckRollup"
+    r = run("gh", "pr", "view", j["pr"] or j["branch"], "--json", fields, cwd=j["repo"], timeout=40)
+    if r.returncode:
+        return None  # no pull request yet, no network, or another forge
+    pr = json.loads(r.stdout)
+    bad = sorted({c.get("name") or c.get("context") or "?" for c in pr.get("statusCheckRollup") or []
+                  if (c.get("conclusion") or c.get("state") or "").upper() in ("FAILURE", "ERROR", "TIMED_OUT")})
+    return {"url": pr["url"], "state": pr["state"], "head": pr["headRefOid"], "bad": bad}
+
+
 def look_at_pr(j):
     """Find the pull request of a job, and post when it merges, closes or fails its checks."""
     if not j.get("repo") or not j.get("branch"):
         return
-    fields = "url,state,headRefOid,statusCheckRollup"
-    r = run("gh", "pr", "view", j["pr"] or j["branch"], "--json", fields, cwd=j["repo"], timeout=40)
-    if r.returncode:
-        return  # no pull request yet, no network, or another forge
-    pr = json.loads(r.stdout)
+    pr = find_pr(j)
+    if not pr:
+        return
     seen = dict(j.get("pr_seen") or {})
     if pr["url"] != j["pr"]:
         j = change(j["name"], log="Pull request: " + pr["url"], pr=pr["url"])
-    bad = sorted({c.get("name") or c.get("context") or "?" for c in pr.get("statusCheckRollup") or []
-                  if (c.get("conclusion") or c.get("state") or "").upper() in ("FAILURE", "ERROR", "TIMED_OUT")})
-    new = {"head": pr["headRefOid"], "merged": pr["state"] == "MERGED", "closed": pr["state"] == "CLOSED",
-           "failed": pr["headRefOid"] if bad else seen.get("failed")}
+    bad = pr["bad"]
+    new = {"head": pr["head"], "merged": pr["state"] == "MERGED", "closed": pr["state"] == "CLOSED",
+           "failed": pr["head"] if bad else seen.get("failed")}
     if new == seen:
         return
     if new["merged"] and not seen.get("merged"):
         announce("merged", j["name"], "The pull request merged: " + pr["url"])
     elif new["closed"] and not seen.get("closed"):
         announce("closed", j["name"], "The pull request closed: " + pr["url"])
-    elif bad and seen.get("failed") != pr["headRefOid"]:
+    elif bad and seen.get("failed") != pr["head"]:
         announce("checks", j["name"], "Checks failed: %s. %s" % (", ".join(bad), pr["url"]))
     change(j["name"], pr_seen=new, **({"needs": "coordinator"} if new["merged"] or new["closed"] else {}))
 
@@ -925,6 +1027,7 @@ def main():
     s.add_argument("--dir", default=".", help="the project folder (default: this one)")
     s.add_argument("--base", metavar="REF", help="start the branch here (default: HEAD)")
     s.add_argument("--no-worktree", action="store_true", help="work in the folder itself")
+    s.add_argument("--branch", help="the job's branch (default: job/NAME)")
     s.add_argument("--session", metavar="NAME", help="Rex session (default: this one, else the project's name)")
     s.add_argument("--model")
     s.add_argument("--harness", default="claude", help="claude or copilot (default: claude)")
@@ -942,6 +1045,11 @@ def main():
     s = add("show", cmd_show, "one job, with the end of its screen")
     s.add_argument("name")
     s.add_argument("--lines", type=int, default=40)
+    s = add("pr", cmd_pr, "push the job's branch and open a draft pull request")
+    s.add_argument("name", nargs="?", help="default: this tab's job")
+    s.add_argument("--target", metavar="BRANCH", help="merge into this branch (default: the remote's default)")
+    s.add_argument("--title", help="default: the last commit's subject")
+    s.add_argument("--body", help="default: the job's last report")
     s = add("tell", cmd_tell, "send a message to a specialist")
     s.add_argument("name")
     s.add_argument("text")

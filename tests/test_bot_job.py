@@ -55,10 +55,26 @@ else:
 ''' % sys.executable
 
 FAKE_GH = r'''#!%s
-import os, sys
+import json, os, sys
+if sys.argv[1:3] == ["pr", "create"]:
+    json.dump(sys.argv[1:], open(os.path.join(os.environ["FAKE_REX"], "gh-create.json"), "w"))
+    sys.exit(print("https://github.com/o/r/pull/9"))
 f = os.path.join(os.environ["FAKE_REX"], "pr")
 if not os.path.exists(f): sys.exit("no pull requests found")
 print(open(f).read())
+''' % sys.executable
+
+
+FAKE_AZ = r'''#!%s
+import json, os, sys
+root = os.environ["FAKE_REX"]
+if sys.argv[1:4] == ["repos", "pr", "create"]:
+    json.dump(sys.argv[1:], open(os.path.join(root, "az-create.json"), "w"))
+    sys.exit(print(json.dumps({"pullRequestId": 7})))
+if sys.argv[1:4] == ["repos", "pr", "list"]:
+    f = os.path.join(root, "az-prs")
+    sys.exit(print(open(f).read() if os.path.exists(f) else "[]"))
+sys.exit("unexpected: %%s" %% sys.argv[1:])
 ''' % sys.executable
 
 
@@ -75,7 +91,7 @@ class JobTest(unittest.TestCase):
         bin_ = os.path.join(self.tmp, "bin")
         for d in (self.fake, bin_):
             os.makedirs(d)
-        for name, text in (("rex", FAKE_REX), ("gh", FAKE_GH)):
+        for name, text in (("rex", FAKE_REX), ("gh", FAKE_GH), ("az", FAKE_AZ)):
             p = os.path.join(bin_, name)
             with open(p, "w") as f:
                 f.write(text)
@@ -342,9 +358,16 @@ class JobTest(unittest.TestCase):
         self.assertIn("skills/developer/SKILL.md", text)
         self.assertEqual(self.git(self.job()["cwd"], "branch", "--show-current"), "job/one")
 
+    def test_copilot_runs_free_unless_the_machine_asks_for_the_sandbox(self):
+        self.start("vm", "--harness", "copilot")
+        command = json.load(open(os.path.join(self.fake, "vm.json")))["command"]
+        self.assertIn("COPILOT_ALLOW_ALL=true", command)
+        self.assertIn("--allow-all", command)
+        self.assertNotIn("--sandbox", command)
+
     def test_copilot_starts_without_a_dialog(self):
         notes = os.path.join(self.tmp, "notes")
-        self.start("cp", "--harness", "copilot", "--model", "gpt-5", env={"BOT_VAULTS": notes})
+        self.start("cp", "--harness", "copilot", "--model", "gpt-5", env={"BOT_VAULTS": notes, "BOT_JOB_SANDBOX": "1"})
         command = json.load(open(os.path.join(self.fake, "cp.json")))["command"]
         self.assertIn("--sandbox", command)
         self.assertFalse([c for c in command if c.startswith("COPILOT_ALLOW_ALL")])
@@ -475,6 +498,49 @@ class JobTest(unittest.TestCase):
     def test_start_needs_an_item_or_a_brief(self):
         out = self.bot("start", "one", "--as", "developer", "--dir", self.repo, "--session", "test", ok=False)
         self.assertIn("--item", out)
+
+    # --- delivery ---
+
+    def azure(self):
+        """Make `origin` look like Azure DevOps, while pushes still go to the local bare repo."""
+        self.git(self.repo, "remote", "set-url", "origin", "https://dev.azure.com/acme/Big%20Project/_git/app")
+        self.git(self.repo, "remote", "set-url", "--push", "origin", self.origin)
+
+    def test_pr_opens_a_draft_on_azure_devops(self):
+        self.start("one", "--branch", "kit/one")
+        tree = self.job()["cwd"]
+        self.commit(tree, "work")
+        self.azure()
+        url = self.bot("pr", "one", "--target", "next").strip()
+        self.assertEqual(url, "https://dev.azure.com/acme/Big%20Project/_git/app/pullrequest/7")
+        args = json.load(open(os.path.join(self.fake, "az-create.json")))
+        for want in ("--draft", "next", "kit/one", "Big Project", "app", "https://dev.azure.com/acme"):
+            self.assertIn(want, args)
+        self.assertTrue(self.git(self.origin, "branch", "--list", "kit/one"))
+        self.assertEqual(self.job()["pr"], url)
+
+    def test_the_watcher_follows_an_azure_devops_merge(self):
+        self.start()
+        self.azure()
+        with open(os.path.join(self.fake, "az-prs"), "w") as f:
+            json.dump([{"pullRequestId": 7, "status": "completed", "lastMergeSourceCommit": {"commitId": "abc"}}], f)
+        m = self.wait(1)[0]
+        self.assertEqual(m["kind"], "merged")
+        self.assertIn("/pullrequest/7", m["text"])
+
+    def test_pr_opens_a_draft_on_github(self):
+        self.start()
+        self.commit(self.job()["cwd"], "work")
+        self.git(self.repo, "remote", "set-url", "origin", "https://github.com/o/r.git")
+        self.git(self.repo, "remote", "set-url", "--push", "origin", self.origin)
+        self.assertEqual(self.bot("pr", env={"BOT_JOB": "one"}).strip(), "https://github.com/o/r/pull/9")
+        self.assertIn("--draft", json.load(open(os.path.join(self.fake, "gh-create.json"))))
+
+    def test_pr_refuses_work_that_is_not_committed(self):
+        self.start()
+        with open(os.path.join(self.job()["cwd"], "loose.txt"), "w") as f:
+            f.write("x")
+        self.assertIn("not committed", self.bot("pr", "one", ok=False))
 
 
 if __name__ == "__main__":

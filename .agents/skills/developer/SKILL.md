@@ -15,6 +15,7 @@ Make one change to the code, and prove that it works.
 4. Add or change a test when the project has tests.
 5. Run the project's checks. Report what you ran and what it said.
 6. Read your own diff. Remove what does not belong to the task.
-7. Open a draft pull request only when the brief asks for one.
+7. Commit. Then run `bot job pr --target BRANCH`. The project's documents name the branch. It
+   pushes and opens a draft pull request. Report `review` with its URL.
 
 It is finished when the brief's goal is met and the checks pass. Report `review`.
