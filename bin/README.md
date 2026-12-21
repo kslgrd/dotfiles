@@ -112,7 +112,7 @@ uses it. The `coordinator` skill says how. It needs Rex.
 
 | Command | Does |
 |---|---|
-| `start NAME --as SPECIALIST --brief FILE` | Makes a worktree on branch `job/NAME`, opens a tab, and starts the agent on the brief. `--harness claude` or `copilot` picks the agent, `--model` its model. `--command` runs any other. |
+| `start NAME --as SPECIALIST --item NOTE` | Makes a worktree on branch `job/NAME`, opens a tab, and starts the agent on the work item. `--brief FILE` replaces `--item` for a job with no work item. `--harness claude` or `copilot` picks the agent, `--model` its model. `--command` runs any other. |
 | `report STATE 'line' [--pr URL] [--docs 'line']` | The specialist says how the job stands: `working`, `blocked`, `review`, `done` or `failed`. In a worktree, `review` needs `--docs`: which document changed, or why none did. |
 | `status` | Every open job on one screen, with what its pane shows now. |
 | `show NAME` | One job, with the end of its screen. |
@@ -141,6 +141,13 @@ sessions only when you turn the sandbox on.
 Each machine needs one step by hand: start `copilot` once in `~/.local/state/bot/worktrees` and
 choose "Yes, and remember this folder". Every worktree inside it is then trusted. Rex shows that
 question as idle, so a job that waits on it reports `silent` after 30 seconds.
+
+With `--item`, the work item in the vault is the job's brief and its record. The specialist writes
+what it finds under `## Notes` in the item. `bot job` keeps the item's `status` (`active`, or
+`blocked` while the job waits) and its `job_` properties: `job_state`, `job_needs`, `job_branch`,
+`job_pr` and the rest. It adds a line under `## Job log` at each change. It changes nothing else
+in the note, and it does not close the item: the coordinator does that after review. The item must
+be in a vault that `BOT_VAULTS` lists, so a sandboxed specialist can write to it.
 
 A message stays unread until `handled` moves it, so a closed session loses none. The watcher
 looks at every pane and pull request, and adds a message when:
@@ -201,7 +208,8 @@ shell variables. It is not in Git, because it says where this machine keeps thin
 | `BOT_VAULTS` | search `$HOME` | colon-separated vault folders. Replaces the search |
 | `BOT_WORK_VAULT` | none | the vault `bot work` reads |
 | `BOT_PRUNE_LOG` | `Prune Log.md` | the prune log, relative to the vault |
-| `BOT_JOB_NOTES` | none | a vault folder for job notes. See `bot job` |
+| `BOT_JOB_NOTES` | none | a vault folder for job notes, for a job with no work item. See `bot job` |
+| `BOT_MACHINE` | the hostname | this machine's name, as its note in the vault gives it. A job records it |
 
 The same folder holds this machine's part of the instructions, `AGENTS.md`. See `bot agents`.
 

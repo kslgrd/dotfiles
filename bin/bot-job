@@ -167,7 +167,9 @@ def change(name, log=None, **fields):
         j = load(name)
         j.update(fields)
         write(os.path.join(job_dir(name), "job.json"), json.dumps(j, indent=1) + "\n")
-        if os.environ.get("BOT_JOB_NOTES"):
+        if j.get("item"):
+            write_item(j, log)
+        elif os.environ.get("BOT_JOB_NOTES"):
             write_note(j, log)
         return j
 
@@ -208,6 +210,50 @@ def write_note(j, log):
             lines.append(line.rstrip())
     if log:
         body = body.rstrip("\n") + "\n- %s %s\n" % (now()[:16].replace("T", " "), one_line(log))
+    write(path, "---\n" + "\n".join(lines) + "\n---\n" + body)
+
+
+def write_item(j, log):
+    """Keep the job's state in its work item: the `job_` properties, `status`, and a log.
+
+    The item is Keith's note. Only those properties and the `## Job log` section change.
+    """
+    path = j["item"]
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return  # moved or gone: the vault owns it now
+    head, sep, body = text[4:].partition("\n---\n")
+    if not text.startswith("---\n") or not sep:
+        return
+    open_ = j["state"] not in CLOSED
+    props = [("job_name", j["name"]), ("job_state", j["state"]), ("job_needs", j.get("needs") or ""),
+             ("job_specialist", j["specialist"]), ("job_harness", j["harness"]),
+             ("job_machine", j["machine"]), ("job_branch", j.get("branch") or ""), ("job_pr", j.get("pr") or "")]
+    if open_:
+        props.append(("status", "blocked" if j["state"] == "blocked" else "active"))
+    lines = head.split("\n")
+    for key, value in props:
+        line = ("%s: %s" % (key, json.dumps(value) if value else "")).rstrip()
+        for i, old in enumerate(lines):
+            if old.startswith(key + ":"):
+                lines[i] = line
+                break
+        else:
+            lines.append(line)
+    if log:
+        entry = "- %s %s\n" % (now()[:16].replace("T", " "), one_line(log))
+        mark = "\n## Job log\n"
+        if mark not in "\n" + body:
+            body = body.rstrip("\n") + "\n" + mark + entry
+        else:
+            # Add to the end of the section, before the next heading the specialist may have written.
+            start = ("\n" + body).index(mark) + len(mark) - 1
+            nxt = re.search(r"(?m)^#{1,2} ", body[start:])
+            end = start + nxt.start() if nxt else len(body)
+            section = body[start:end].rstrip("\n") + "\n" + entry
+            body = body[:start] + section + ("\n" if nxt else "") + body[end:]
     write(path, "---\n" + "\n".join(lines) + "\n---\n" + body)
 
 
@@ -365,6 +411,12 @@ def specialists():
     return out
 
 
+RECORD = """
+   Your work item, `{item}`, is the record of this job, and the task below is a copy of it. Write
+   what you find, decide and change under `## Notes` in it as you go, not only at the end. Leave its
+   properties alone: `bot job` keeps the `job_` ones."""
+
+
 RULES = """# Job: {name}
 
 You are a {specialist}. Read `{skill}` first. Then do the task at the end of this file.
@@ -374,7 +426,7 @@ You are a {specialist}. Read `{skill}` first. Then do the task at the end of thi
 1. Do this one task. Report other problems you find. Do not fix them.
 2. Work only in `{cwd}`.{branch}
 3. Put a result that is not part of the repository in `{dir}/`.
-4. Do not merge, deploy or delete shared things. Do not print or copy credentials.
+4. Do not merge, deploy or delete shared things. Do not print or copy credentials.{record}
 5. **Report how it stands.** Nobody reads your screen. Run this command each time:
 
 ```sh
@@ -417,14 +469,17 @@ def cmd_start(a):
     known = specialists()
     if a.specialist not in known:
         raise Problem("no specialist named '%s'. This machine has: %s" % (a.specialist, ", ".join(sorted(known)) or "none"))
+    if bool(a.brief) == bool(a.item):
+        raise Problem("give the job its work item with --item, or a file with --brief")
+    item = os.path.realpath(os.path.expanduser(a.item)) if a.item else None
     if a.brief == "-":
         task = sys.stdin.read()
     else:
         try:
-            with open(a.brief, encoding="utf-8") as f:
+            with open(item or a.brief, encoding="utf-8") as f:
                 task = f.read()
         except OSError as e:
-            raise Problem("cannot read the brief: %s" % e)
+            raise Problem("cannot read the %s: %s" % ("work item" if item else "brief", e))
     if not task.strip():
         raise Problem("the brief is empty")
     folder = os.path.realpath(os.path.expanduser(a.dir))
@@ -463,7 +518,8 @@ def cmd_start(a):
         write(brief, RULES.format(
             name=a.name, specialist=a.specialist, skill=known[a.specialist][0], cwd=cwd, dir=here,
             branch=" It is a Git worktree on branch `%s`. Commit there." % branch if branch else "",
-            bot=shlex.quote(os.path.join(HERE, "bot")), task=task.strip()))
+            bot=shlex.quote(os.path.join(HERE, "bot")), task=task.strip(),
+            record=RECORD.format(item=item) if item else ""))
         prompt = "Read %s and do it." % brief
         if a.command:
             command = ["sh", "-c", a.command, "job", prompt]
@@ -487,11 +543,11 @@ def cmd_start(a):
 
         session = session_for(a.session, repo or folder)
         j = {
-            "name": a.name, "specialist": a.specialist, "harness": a.harness, "model": a.model,
+            "name": a.name, "specialist": a.specialist, "harness": a.harness, "model": a.model, "item": item,
             "state": "working", "needs": "", "summary": "", "session": session, "block": None, "pid": None,
             "repo": repo, "cwd": cwd, "worktree": cwd if use_tree else None, "branch": branch,
             "base": git(repo, "rev-parse", a.base or "HEAD") if use_tree else None,
-            "machine": os.uname().nodename.split(".")[0], "pr": None, "pr_seen": {},
+            "machine": os.environ.get("BOT_MACHINE") or os.uname().nodename.split(".")[0], "pr": None, "pr_seen": {},
             "started": now(), "reported_at": None, "stopped_at": None, "seen_block": None,
         }
         # The record exists before the program does, so a fast report finds its job.
@@ -864,7 +920,8 @@ def main():
     s = add("start", cmd_start, "start a job")
     s.add_argument("name")
     s.add_argument("--as", dest="specialist", required=True, help="see `bot job specialists`")
-    s.add_argument("--brief", required=True, metavar="FILE", help="the task. `-` reads standard input")
+    s.add_argument("--item", metavar="NOTE", help="the work item in the vault. It is the brief and the record")
+    s.add_argument("--brief", metavar="FILE", help="the task, for a job with no work item. `-` reads standard input")
     s.add_argument("--dir", default=".", help="the project folder (default: this one)")
     s.add_argument("--base", metavar="REF", help="start the branch here (default: HEAD)")
     s.add_argument("--no-worktree", action="store_true", help="work in the folder itself")
