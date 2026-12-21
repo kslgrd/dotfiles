@@ -98,8 +98,9 @@ directory. Exits non-zero when it finds something. Add `--json` for machine-read
 | `not documented` | An executable in `bin/` or `scripts/`, or a skill, that no other document names in code format |
 
 It skips records and plans, because they may name things that are gone or not built: folders named
-`adr`, `adrs`, `decisions` or `plans`, and `CHANGELOG.md`. It cannot tell if an explanation is still right. The `archivist`
-skill audits that.
+`adr`, `adrs`, `decisions` or `plans`, and `CHANGELOG.md`. It skips a path on a line with "e.g." or
+"for example", because an example may name a file in another repository. It cannot tell if an
+explanation is still right. The `archivist` skill audits that.
 
 ### `bot job <command>`
 

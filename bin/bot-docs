@@ -33,6 +33,9 @@ def read(repo, path):
         return f.read()
 
 
+EXAMPLE = re.compile(r"\be\.g\.|\bfor example\b", re.I)
+
+
 def check(repo):
     listed = git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard").stdout.split("\0")
     files = sorted({f for f in listed if f and os.path.lexists(os.path.join(repo, f))})
@@ -57,6 +60,8 @@ def check(repo):
                 base = repo if target.startswith("/") else os.path.join(repo, here)
                 if not os.path.exists(os.path.join(base, target.lstrip("/"))):
                     found.append({"kind": "broken link", "file": doc, "line": n, "name": target})
+            if EXAMPLE.search(line):
+                continue  # "e.g. `docs/x.md`" names a path in some other repository
             for code in CODE.findall(line):
                 code = re.sub(r":\d+(-\d+)?$", "", code)
                 if PATH.match(code) and code.split("/")[0] in folders and not any(
