@@ -1,2 +1,8 @@
 .DS_Store
 .config/iterm2/
+
+# Machine state that a tool writes, with nothing worth syncing. Some of it holds
+# credentials, and this repo is public.
+.config/gh/
+.config/op/
+.config/gcloud/

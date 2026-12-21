@@ -1,8 +1,10 @@
 # Terminal
 brew 'fzf'
+brew 'gh'
 brew 'git'
 brew 'jq'
 brew 'starship'
+brew 'zsh-autosuggestions'
 brew 'tlrc'
 brew 'tmux'
 brew 'zoxide' # smarter cd

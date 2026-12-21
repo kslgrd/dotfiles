@@ -22,11 +22,24 @@ fi
 (( $+commands[starship] )) && eval "$(starship init zsh)"
 (( $+commands[zoxide] ))   && eval "$(zoxide init zsh)"
 (( $+commands[fzf] ))      && source <(fzf --zsh 2>/dev/null)
+
+# History autocomplete: grey suggestion as you type (right arrow accepts),
+# and up/down step through history entries starting with what's typed
+for f in {${HOMEBREW_PREFIX:-/opt/homebrew},$HOME/.nix-profile,/usr}/share/zsh-autosuggestions/zsh-autosuggestions.zsh; do
+  [[ -r $f ]] && { source $f; break }
+done
+autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
+zle -N up-line-or-beginning-search
+zle -N down-line-or-beginning-search
+bindkey '^[[A' up-line-or-beginning-search   '^[OA' up-line-or-beginning-search
+bindkey '^[[B' down-line-or-beginning-search '^[OB' down-line-or-beginning-search
+
 source "$DOTFILES/aliases.zsh"
 
 # Commands installed by install.sh, and anything else local. Ahead of the Nix
 # profile, so the dotfiles `bot` answers rather than the one BotBox installs.
 export PATH="$HOME/.local/bin:$PATH"
+typeset -U path   # keep each entry once: a nested shell (Rex, tmux) sources this file again
 
 # Welcome banner, interactive shells only
 [[ -o interactive ]] && (( $+commands[lolcat] )) && lolcat --force "$DOTFILES/banner.txt"
