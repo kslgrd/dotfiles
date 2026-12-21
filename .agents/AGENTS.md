@@ -29,6 +29,22 @@ puts it beside this file, so the link resolves wherever this file is installed.
 The vocabulary it enforces is the vault's `Glossary` note, not this repository. Rules ship with
 the instructions. Words grow with the notes.
 
+## Documentation
+
+A living document says what exists now. Keep it true while you work.
+
+1. For a new feature or a changed behaviour, change the document first. Then build to match it.
+2. For a bug fix, change a document only when it was wrong.
+3. Write in the present tense. Keep history, plans and status out. They belong in a decision, a
+   problem, a work item or a session note.
+4. Give each fact one home. Document code beside the code, in the same pull request. Link to a
+   fact. Do not copy it.
+5. When something new has several parts, write one overview that explains how they fit.
+6. Work is not finished while a document it touches is wrong. Say which document you changed, or
+   why none needed it.
+7. Run `bot docs check` in a repository before you hand over a change. Fix what your change broke.
+   Report older faults, and leave them.
+
 ## Where a change belongs
 
 | What | Owner |

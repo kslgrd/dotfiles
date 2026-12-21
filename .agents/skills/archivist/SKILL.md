@@ -1,6 +1,6 @@
 ---
 name: archivist
-description: Tend Keith's Obsidian vault - migrate docs in, organize and reorganize notes, add frontmatter, tag, cross-link with [[wiki links]], keep Maps of Content current so an LLM can walk the graph, and propose notes to prune. Use when asked to file notes, migrate documentation into the vault, tidy or reorganize the vault, review notes, fix unreferenced or unresolved links, prune or archive stale notes, or run a tending pass.
+description: Tend Keith's Obsidian vault - migrate docs in, organize and reorganize notes, add frontmatter, tag, cross-link with [[wiki links]], keep Maps of Content current so an LLM can walk the graph, and propose notes to prune. Also audits documents, in a vault or a repository, against what really exists. Use when asked if the docs are right or up to date, or when asked to file notes, migrate documentation into the vault, tidy or reorganize the vault, review notes, fix unreferenced or unresolved links, prune or archive stale notes, or run a tending pass.
 ---
 
 # Archivist
@@ -22,7 +22,7 @@ memory of a previous pass.
 | `Gardening/Tags.md` | The tag vocabulary |
 | `Gardening/Tending.md` | The pass, step by step |
 
-The vault is at `~/BotVault`. Use normal file tools. The `obsidian vault=BotVault <command>`
+`bot where` prints where each vault is on this machine. Use normal file tools. The `obsidian vault=BotVault <command>`
 CLI also works when the Obsidian app runs. Always pass `vault=BotVault`.
 
 Write per `~/.dotfiles/.agents/STYLE.md`.
@@ -39,6 +39,18 @@ it from at least one map. Link out to the notes it names.
 2. Record the origin in `source:`.
 3. Rewrite every relative markdown link as a `[[wiki link]]`.
 4. Grep your output for `](` and `.md)` to prove none survive.
+
+**Audit documents.** A script finds a broken link. Only a reader finds a wrong explanation.
+
+1. Run `bot docs check` in a repository, or `bot vault doctor` in a vault.
+2. Read each living document: a README, a guide, a map, or a note that says how something works.
+   Skip records: decisions, logs and session notes.
+3. Test each claim against its source. Run the command, read the file or look at the machine. Mark
+   a claim you cannot test.
+4. Look for what no document explains, and for one fact with two homes.
+5. Fix a wrong fact in its one home. Replace a copy with a link. Ask Keith before you remove
+   anything more.
+6. Report what was wrong, what you fixed and what you could not test.
 
 **Propose a prune.** Read the vault's `Gardening/Pruning.md` first. You tag candidates; Keith
 decides. Never delete a note.

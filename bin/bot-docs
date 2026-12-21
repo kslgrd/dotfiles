@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""bot docs - find documents that do not match their repository.
+
+It checks what a script can check: links, paths and names. It cannot tell if an explanation is
+still right. Python 3.9 and the standard library only. See bin/README.md.
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+RECORDS = {"adr", "adrs", "decisions", "plans"}  # these may name things that are gone or not built
+FENCE = re.compile(r"^\s*(```|~~~)")
+CODE = re.compile(r"`([^`\n]+)`")
+LINK = re.compile(r"\]\(<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\)")
+PATH = re.compile(r"^\.?[\w-][\w.-]*(/[\w.-]+)+/?$")
+
+
+def git(repo, *args, **kw):
+    return subprocess.run(["git", "-C", repo] + list(args), stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, universal_newlines=True, **kw)
+
+
+def is_record(path):
+    parts = path.lower().split("/")
+    return bool(RECORDS & set(parts[:-1])) or parts[-1] == "changelog.md"
+
+
+def read(repo, path):
+    with open(os.path.join(repo, path), encoding="utf-8", errors="replace") as f:
+        return f.read()
+
+
+def check(repo):
+    listed = git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard").stdout.split("\0")
+    files = sorted({f for f in listed if f and os.path.lexists(os.path.join(repo, f))})
+    docs = {f: read(repo, f) for f in files if f.lower().endswith(".md") and os.path.isfile(os.path.join(repo, f))}
+    folders = {f.split("/")[0] for f in files if "/" in f}
+    found, maybe = [], []
+
+    for doc, text in docs.items():
+        if is_record(doc):
+            continue
+        here, fenced = os.path.dirname(doc), False
+        for n, line in enumerate(text.split("\n"), 1):
+            if FENCE.match(line):
+                fenced = not fenced
+                continue
+            if fenced:
+                continue
+            for target in LINK.findall(CODE.sub("", line)):
+                target = target.split("#")[0].split("?")[0].replace("%20", " ")
+                if not target or re.match(r"^[a-zA-Z][\w+.-]*:|^//", target):
+                    continue
+                base = repo if target.startswith("/") else os.path.join(repo, here)
+                if not os.path.exists(os.path.join(base, target.lstrip("/"))):
+                    found.append({"kind": "broken link", "file": doc, "line": n, "name": target})
+            for code in CODE.findall(line):
+                code = re.sub(r":\d+(-\d+)?$", "", code)
+                if PATH.match(code) and code.split("/")[0] in folders and not any(
+                        os.path.exists(os.path.join(repo, base, code)) for base in ("", here)):
+                    maybe.append({"kind": "missing path", "file": doc, "line": n, "name": code})
+
+    if maybe:  # a path that Git ignores is made by a build, so its absence says nothing
+        r = git(repo, "check-ignore", "--stdin", input="\n".join(m["name"] for m in maybe) + "\n")
+        ignored = set(r.stdout.split("\n"))
+        found += [m for m in maybe if m["name"] not in ignored]
+
+    def named(name, outside):
+        """Some other document names it inside code format."""
+        word = re.compile(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])")
+        for doc, text in docs.items():
+            if outside and doc.startswith(outside):
+                continue
+            fences = re.findall(r"(?ms)^\s*```.*?^\s*```", text)
+            if any(word.search(c) for c in CODE.findall(text) + fences):
+                return True
+        return False
+
+    for f in files:
+        full, name = os.path.join(repo, f), os.path.basename(f)
+        if f.split("/")[0] in ("bin", "scripts") and os.path.isfile(full) and os.access(full, os.X_OK):
+            if not named(name, None):
+                found.append({"kind": "not documented", "file": f, "line": 1, "name": name})
+        elif name == "SKILL.md" and "/" in f:
+            folder = os.path.dirname(f)
+            if not named(os.path.basename(folder), folder + "/"):
+                found.append({"kind": "not documented", "file": f, "line": 1, "name": os.path.basename(folder)})
+    return len(docs), sorted(found, key=lambda x: (x["file"], x["line"], x["name"]))
+
+
+def main():
+    p = argparse.ArgumentParser(prog="bot docs", description="Find documents that do not match their repository.")
+    sub = p.add_subparsers(dest="cmd", metavar="COMMAND")
+    s = sub.add_parser("check", help="broken links, paths that are gone, and things no document names")
+    s.add_argument("path", nargs="?", default=".")
+    s.add_argument("--json", action="store_true")
+    a = p.parse_args()
+    if not a.cmd:
+        p.print_help()
+        return 0
+    if not os.path.isdir(a.path):
+        print("bot docs: no folder %s" % a.path, file=sys.stderr)
+        return 2
+    top = git(a.path, "rev-parse", "--show-toplevel")
+    if top.returncode:
+        print("bot docs: %s is not in a Git repository" % a.path, file=sys.stderr)
+        return 2
+    count, found = check(top.stdout.rstrip("\n"))
+    if a.json:
+        print(json.dumps({"documents": count, "found": found}, indent=1))
+    else:
+        for x in found:
+            print("%s:%d  %s: %s" % (x["file"], x["line"], x["kind"], x["name"]))
+        print("%d documents, %d to fix" % (count, len(found)))
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

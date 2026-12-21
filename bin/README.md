@@ -9,6 +9,7 @@ here rather than in `AGENTS.md` or a skill.
 | File | On PATH | Purpose |
 |---|---|---|
 | `bot` | yes | The only entry point. Dispatches to everything else. |
+| `bot-docs` | no | `bot docs` — find documents that do not match the repository. |
 | `bot-job` | no | `bot job` — hand jobs to specialists and hear back from them. |
 | `bot-vault` | no | `bot vault` — check, prune and repair an Obsidian vault. |
 | `bot-work` | no | `bot work` — list the work items in a vault. |
@@ -72,6 +73,21 @@ defines the properties.
 Run it at the start of a session. Work that lives only in a session's context is lost when the
 session ends.
 
+### `bot docs check [PATH]`
+
+Compares the documents of a Git repository with its files. `PATH` defaults to the current
+directory. Exits non-zero when it finds something. Add `--json` for machine-readable output.
+
+| Finds | Meaning |
+|---|---|
+| `broken link` | A relative link to a file that does not exist |
+| `missing path` | A path in inline code, such as `bin/bot`, whose first folder exists but whose file does not |
+| `not documented` | An executable in `bin/` or `scripts/`, or a skill, that no other document names in code format |
+
+It skips records and plans, because they may name things that are gone or not built: folders named
+`adr`, `adrs`, `decisions` or `plans`, and `CHANGELOG.md`. It cannot tell if an explanation is still right. The `archivist`
+skill audits that.
+
 ### `bot job <command>`
 
 Hands a job to a specialist in its own Rex tab, and brings back what it reports. A coordinator
@@ -80,7 +96,7 @@ uses it. The `coordinator` skill says how. It needs Rex.
 | Command | Does |
 |---|---|
 | `start NAME --as SPECIALIST --brief FILE` | Makes a worktree on branch `job/NAME`, opens a tab, and starts the agent on the brief. |
-| `report STATE 'line' [--pr URL]` | The specialist says how the job stands: `working`, `blocked`, `review`, `done` or `failed`. |
+| `report STATE 'line' [--pr URL] [--docs 'line']` | The specialist says how the job stands: `working`, `blocked`, `review`, `done` or `failed`. In a worktree, `review` needs `--docs`: which document changed, or why none did. |
 | `status` | Every open job on one screen, with what its pane shows now. |
 | `show NAME` | One job, with the end of its screen. |
 | `inbox`, `handled ID` | Lists the messages nobody has handled. Marks one as handled. |
@@ -116,7 +132,8 @@ listens. Pull requests need `gh`. Another forge gets no pull request messages ye
 | `BOT_JOB_PR_POLL` | 60 | seconds between two looks at the pull requests |
 | `BOT_JOB_WAIT` | 600 | seconds a message may wait before Keith gets a notification |
 
-Test it with `python3 tests/test_bot_job.py`. The tests use a stand-in for Rex and `gh`.
+Test it with `python3 tests/test_bot_job.py`. The tests use a stand-in for Rex and `gh`. Test
+`bot docs` with `python3 tests/test_bot_docs.py`.
 
 ### `bot vault <command> [PATH]`
 
@@ -145,7 +162,8 @@ A prune without a recoverable commit is a deletion. See the vault's `Gardening/P
    fresh VM with nothing set up.
 3. **One entry point.** Add a subcommand to `bot`, not a new name on PATH. Implementation goes
    in `bot-<topic>` beside it.
-4. **Document it in this file** in the same change, and in `bot help`.
+4. **Document it in this file** first, and in `bot help`. A test fails when a command is missing
+   here.
 5. **Exit non-zero on failure**, so a hook or CI can use it.
 6. **Read-only unless the name says otherwise.** A command that changes or deletes anything
    states what it will do and refuses to run when it cannot be undone.

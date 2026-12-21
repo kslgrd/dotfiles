@@ -1,6 +1,7 @@
 # Dotfiles
 
-Small on purpose: a terminal (zsh, starship, fzf, zoxide, tmux, git) plus a short Brewfile.
+The setup that every machine shares: a terminal, a short Brewfile, and the instructions, skills and
+commands that agents use. The terminal is small on purpose (zsh, starship, fzf, zoxide, tmux, git).
 Real development happens in Dev Containers / Docker Sandbox.
 
 ## New machine
@@ -31,6 +32,13 @@ In VS Code settings: `"dotfiles.repository": "kslgrd/dotfiles"`. Containers clon
 | `.agents/skills/<name>/SKILL.md` | A reusable skill. |
 | `bin/` | Scripted actions. See [`bin/README.md`](bin/README.md). |
 
+| Skill | Purpose |
+| --- | --- |
+| `coordinator` | Hand jobs to specialists, watch them, and bring Keith what needs him |
+| `developer`, `researcher`, `prototyper` | The specialists. Each does one type of job |
+| `archivist` | Tend the vault. Audit documents against what exists |
+| `apply-pattern`, `document-pattern`, `extract-pattern` | Move a code pattern between projects |
+
 `install.sh` links `AGENTS.md` to `~/.agents/AGENTS.md` and `~/.claude/CLAUDE.md`. It links
 each skill separately into `~/.agents/skills/` and `~/.claude/skills/`, so a skill another
 tool installed stays in place. It links `STYLE.md` beside each copy of `AGENTS.md`, because
@@ -56,4 +64,6 @@ Secrets belong in neither.
 | `.zshrc`, `aliases.zsh`, `banner.txt` | shell |
 | `.config/{git,nvim,starship.toml,tmux}` | tool config, linked by `install.sh` |
 | `.config/brewfile/Brewfile` | everything installed via Homebrew |
-| `.agents/` | shared agent instructions, style guide, skills and commands |
+| `.agents/` | shared agent instructions, style guide and skills |
+| `bin/` | the `bot` command. See [`bin/README.md`](bin/README.md) |
+| `tests/` | tests for `bot` |
