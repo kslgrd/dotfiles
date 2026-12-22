@@ -3,6 +3,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -12,10 +13,20 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AGENT = os.path.join(ROOT, "bin", "bot-agent")
 BOT = os.path.join(ROOT, "bin", "bot")
 
+def text(path):
+    with open(path) as f:
+        return f.read()
+
+
 # Prints its own name, its arguments and the variables bot sets, instead of starting a harness.
 FAKE = r'''#!%s
 import json, os, sys
 keep = {k: v for k, v in os.environ.items() if k.startswith(("BOT_WRITE_", "GIT_CONFIG", "COPILOT_"))}
+if "-p" in sys.argv and "rex whoami" in sys.argv[-1]:  # the Rex check
+    with open(os.environ["FAKE_LOG"], "a") as f:
+        f.write("check {} {}\n".format(os.path.basename(sys.argv[0]), "REX_BLOCK" in os.environ))
+    print(os.environ.get("FAKE_ANSWER", "REX-OK"))
+    sys.exit(0)
 print(json.dumps({"argv": [os.path.basename(sys.argv[0])] + sys.argv[1:], "env": keep, "cwd": os.getcwd()}))
 ''' % sys.executable
 
@@ -99,7 +110,7 @@ class AgentTest(unittest.TestCase):
             fs = json.load(f)["sandbox"]["userPolicy"]["filesystem"]
         needed = {p for paths in d["outside"].values() for p in paths}
         self.assertEqual(fs["deniedPaths"], [p for p in d["hidden"] if p not in needed])
-        slots = int(re.search(r"^SLOTS = (\d+)", open(os.path.join(ROOT, "bin", "bot-agent")).read(), re.M).group(1))
+        slots = int(re.search(r"^SLOTS = (\d+)", text(AGENT), re.M).group(1))
         self.assertEqual(fs["readwritePaths"][1:], ["${BOT_WRITE_%d:-.}" % i for i in range(1, slots + 1)])
 
     def test_print_gives_the_command_and_starts_nothing(self):
@@ -121,6 +132,53 @@ class AgentTest(unittest.TestCase):
         self.assertIn("not set up", r.stdout)
         self.assertIn("BOT_HOME", r.stdout)
         self.assertIn("BOT_VAULTS", r.stdout)
+
+    def test_the_sandbox_allows_the_socket_rex_names(self):
+        sock = os.path.join(self.tmp, "Application Support", "rex.sock")
+        url = "unix://" + sock.replace(" ", "%20")
+        s = self.started("--harness", "copilot", REX_SERVER=url)
+        self.assertIn(sock, s["env"].values())
+        with open(self.started(REX_SERVER=url)["argv"][2]) as f:
+            self.assertIn(sock, json.load(f)["sandbox"]["network"]["allowUnixSockets"])
+
+    def rex_here(self):
+        """A rex on the PATH and a live socket where REX_SERVER says. Returns the log of checks."""
+        with open(os.path.join(self.bin, "rex"), "w") as f:
+            f.write("#!/bin/sh\n")
+        os.chmod(os.path.join(self.bin, "rex"), 0o755)
+        server = socket.socket(socket.AF_UNIX)
+        path = os.path.join(self.tmp, "r.sock")
+        server.bind(path)
+        self.addCleanup(server.close)
+        self.env.update(REX_SERVER="unix://" + path, FAKE_LOG=os.path.join(self.tmp, "log"), REX_BLOCK="block:x")
+        open(self.env["FAKE_LOG"], "w").close()
+        return self.env["FAKE_LOG"]
+
+    def test_rex_is_checked_in_the_sandbox_once_after_a_change(self):
+        log = self.rex_here()
+        for harness in ("claude", "claude", "copilot"):
+            r = self.run_agent("--harness", harness)
+            self.assertEqual(json.loads(r.stdout)["argv"][0], harness)
+        # Once for each harness, never with this pane's session.
+        self.assertEqual(text(log).splitlines(), ["check claude False", "check copilot False"])
+        self.assertEqual(self.run_agent("--prompt", "other", "--write", self.vault).stderr, "")
+        self.assertEqual(len(text(log).splitlines()), 2)
+
+    def test_a_failed_rex_check_warns_and_still_starts(self):
+        log = self.rex_here()
+        for _ in range(2):
+            r = self.run_agent(FAKE_ANSWER="REX-FAIL dial unix: operation not permitted")
+            self.assertEqual(json.loads(r.stdout)["argv"][0], "claude")
+            self.assertIn("rex does not work in the claude sandbox: REX-FAIL dial unix", r.stderr)
+        self.assertEqual(len(text(log).splitlines()), 1)  # the answer is kept
+
+    def test_a_missing_rex_socket_warns(self):
+        log = self.rex_here()
+        r = self.run_agent(REX_SERVER="unix://" + os.path.join(self.tmp, "gone.sock"))
+        self.assertIn("no Rex socket", r.stderr)
+        self.assertEqual(json.loads(r.stdout)["argv"][0], "claude")
+        self.assertEqual(text(log), "")
+        self.assertEqual(self.run_agent(BOT_REX_CHECK="0", REX_SERVER="unix:///gone").stderr, "")
 
     def test_bot_with_only_options_starts_the_agent(self):
         r = subprocess.run([BOT, "--harness", "copilot"], env=self.env, stdout=subprocess.PIPE,

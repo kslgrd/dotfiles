@@ -60,6 +60,15 @@ with no approval prompts, and:
 Copilot's sign-ins in the sandbox need its proxy certificate in the Keychain. Copilot asks once, and
 Keith approves it with his password.
 
+**Rex in the sandbox.** Rex is not ours. Claude Code runs `rex` outside its sandbox; Copilot
+cannot, so it reaches Rex only at its socket's path, and so does a `rex` in a Claude Code pipe.
+The sandbox allows the socket `REX_SERVER` names, which Rex sets in every pane, and Rex's default
+socket. Before it starts an agent in the sandbox, `bot` checks that one of them is there. After the
+harness, Rex or the sandbox changes, it also has the harness run `rex whoami` in its sandbox once,
+which takes a few seconds of model time, and keeps the answer under `~/.local/state/bot/agent`.
+When either check fails, `bot` prints a warning and starts the agent anyway. `BOT_REX_CHECK=0` skips
+both.
+
 On a machine that is not set up, `bot` lists what is missing and the command that fixes each, then
 offers to start an agent to help. It needs `~/.config/bot/env`, `BOT_HOME`, the harness, the built
 instructions (`bot agents`) and `BOT_VAULTS`.
@@ -238,6 +247,7 @@ shell variables. It is not in Git, because it says where this machine keeps thin
 | `BOT_HOME` | none | the folder `bot` starts the agent in |
 | `BOT_HARNESS` | `claude` | the harness `bot` starts |
 | `BOT_SANDBOX` | on for macOS, off elsewhere | `1` or `0`. See `bot` |
+| `BOT_REX_CHECK` | `1` | `0` skips the check that Rex works in the sandbox. See `bot` |
 | `BOT_MACHINE` | the hostname | this machine's name, as its note in the vault gives it. A job records it |
 
 The same folder holds this machine's part of the instructions, `AGENTS.md`. See `bot agents`.

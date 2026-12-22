@@ -16,7 +16,10 @@ import json
 import os
 import platform
 import shutil
+import stat
+import subprocess
 import sys
+import urllib.parse
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -43,6 +46,10 @@ def sandbox_on():
 
 def expand(entry):
     """One entry of the description, as absolute paths. $BOT_VAULTS holds several."""
+    if entry == "$REX_SERVER":
+        # Rex sets it in every pane, as unix:///path/with%20escapes. Rex can move its socket; this follows.
+        url = urllib.parse.urlparse(os.environ.get("REX_SERVER", ""))
+        return [urllib.parse.unquote(url.path)] if url.scheme == "unix" and url.path else []
     if entry == "$BOT_VAULTS":
         return [os.path.expanduser(v) for v in os.environ.get("BOT_VAULTS", "").split(":") if v]
     if entry == "$DOTFILES":
@@ -185,16 +192,84 @@ SETUP = ("This machine is not set up for `bot` yet. What is missing:\n%s\n"
          "such as which vaults this machine keeps.")
 
 
-def start(argv, cwd):
-    os.chdir(cwd)
+def split(argv):
+    """A command from command(), as the variables it sets and the program with its arguments."""
+    env = {}
     if argv[0] == "env":
         i = 1
         while "=" in argv[i]:
             k, v = argv[i].split("=", 1)
-            os.environ[k] = v
+            env[k] = v
             i += 1
         argv = argv[i:]
+    return env, argv
+
+
+def start(argv, cwd):
+    os.chdir(cwd)
+    env, argv = split(argv)
+    os.environ.update(env)
     os.execvp(argv[0], argv)
+
+
+PROBE = ("Run the shell command `rex whoami` once, exactly as written. Do not retry or work around a failure. "
+         "If it succeeded, reply with only REX-OK. Otherwise reply REX-FAIL and its first error line.")
+
+
+def identity(program):
+    """Changes when PROGRAM is updated: its real path holds the version for most installs, its time the rest."""
+    path = shutil.which(program)
+    if not path:
+        return ""
+    real = os.path.realpath(path)
+    return "%s@%d" % (real, os.stat(real).st_mtime)
+
+
+def rex_check(harness, cwd):
+    """Warn when rex will not work inside the sandbox. Rex is not ours: an update can move its socket,
+    and a harness update can change what its sandbox lets through.
+
+    Every launch: is a socket the sandbox allows really there? After the harness, Rex or the sandbox
+    changes: the harness runs `rex whoami` in its sandbox once, a few seconds of model time, and the
+    answer is kept. Returns the warning, or None."""
+    if os.environ.get("BOT_REX_CHECK", "1") == "0" or not shutil.which("rex"):
+        return None
+    sockets = describe()["sockets"]
+    if not any(os.path.exists(p) and stat.S_ISSOCK(os.stat(p).st_mode) for p in sockets):
+        return ("rex will not work in the sandbox: no Rex socket at %s. Fix the sockets in %s"
+                % (" or ".join(sockets), DESCRIPTION))
+    probe = command(harness, args=["-p", PROBE])
+    key = [probe, identity(harness), identity("rex")]
+    if harness == "copilot":
+        with open(os.path.join(ROOT, ".config", "copilot", "settings.json")) as f:
+            key.append(f.read())
+    stamp = os.path.join(STATE, "agent", "rex-%s" % hashlib.sha256(json.dumps(key).encode()).hexdigest()[:12])
+    if not os.path.exists(stamp):
+        print("bot: checking that rex works in the %s sandbox, once after an update..." % harness, file=sys.stderr)
+        env, argv = split(probe)
+        env = dict(os.environ, **env)
+        for k in ("REX_BLOCK", "REX_SESSION"):  # the check is not this pane's session
+            env.pop(k, None)
+        try:
+            r = subprocess.run(argv, env=env, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.STDOUT, universal_newlines=True, timeout=180)
+            out = r.stdout
+        except subprocess.TimeoutExpired:
+            out = "REX-FAIL the check took longer than 180 seconds"
+        if "REX-OK" in out and "REX-FAIL" not in out:
+            answer = "ok"
+        else:
+            tail = [l.strip() for l in out.splitlines() if l.strip()]
+            fail = next((l for l in tail if "REX-FAIL" in l), tail[-1] if tail else "no answer")
+            answer = "rex does not work in the %s sandbox: %s" % (harness, fail)
+        os.makedirs(os.path.dirname(stamp), exist_ok=True)
+        with open(stamp, "w") as f:
+            f.write(answer + "\n")
+    with open(stamp) as f:
+        answer = f.read().strip()
+    if answer == "ok":
+        return None
+    return "%s. Delete %s to check again" % (answer, stamp)
 
 
 def main():
@@ -225,6 +300,10 @@ def main():
             text = SETUP % ("\n".join("- %s. Fix: %s" % g for g in gaps), os.path.join(HERE, "README.md"))
             start(command(helper, [CONFIG], prompt=text), ROOT)
         cwd = os.path.expanduser(a.dir or os.environ["BOT_HOME"])
+        if sandbox_on():
+            warning = rex_check(harness, cwd)
+            if warning:
+                print("bot: %s" % warning, file=sys.stderr)
         start(command(harness, a.write, a.model, a.prompt, a.args), cwd)
     except Problem as e:
         print("bot: %s" % e, file=sys.stderr)

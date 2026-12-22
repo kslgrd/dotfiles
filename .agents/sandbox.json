@@ -23,6 +23,7 @@
     "git push": []
   },
   "sockets": [
+    "$REX_SERVER",
     "~/Library/Application Support/rex/server.sock"
   ]
 }
