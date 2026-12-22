@@ -58,8 +58,9 @@ class AgentTest(unittest.TestCase):
         for k in ("BOT_HARNESS", "REX_BLOCK", "REX_SESSION"):
             self.env.pop(k, None)
 
-    def run_agent(self, *args, ok=True, **env):
-        r = subprocess.run([AGENT] + list(args), env=dict(self.env, **env), stdout=subprocess.PIPE,
+    def run_agent(self, *args, ok=True, cwd=None, **env):
+        r = subprocess.run([AGENT] + list(args), env=dict(self.env, **env), cwd=cwd or self.env["HOME"],
+                           stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, stdin=subprocess.DEVNULL, universal_newlines=True, timeout=30)
         if ok:
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -84,6 +85,35 @@ class AgentTest(unittest.TestCase):
         self.assertIn("~/.ssh", box["filesystem"]["denyRead"])
         self.assertIn("Read(~/.ssh/**)", settings["permissions"]["deny"])
         self.assertTrue(any(p.endswith("rex/server.sock") for p in box["network"]["allowUnixSockets"]))
+
+    def written(self, s):
+        if s["argv"][0] == "copilot":
+            return set(v for k, v in s["env"].items() if k.startswith("BOT_WRITE_"))
+        with open(s["argv"][2]) as f:
+            return set(json.load(f)["sandbox"]["filesystem"]["allowWrite"])
+
+    def test_it_starts_where_keith_is_and_may_write_there(self):
+        repo = os.path.join(self.tmp, "project")
+        sub = os.path.join(repo, "infra")
+        os.makedirs(sub)
+        subprocess.run(["git", "init", "-q", repo], check=True)
+        s = self.started("--harness", "copilot", cwd=sub)
+        self.assertEqual(s["cwd"], sub)
+        self.assertTrue({sub, repo, os.path.join(repo, ".git")} <= self.written(s))
+        plain = os.path.join(self.tmp, "plain")
+        os.makedirs(plain)
+        s = self.started(cwd=plain)
+        self.assertEqual(s["cwd"], plain)
+        self.assertIn("//" + plain.lstrip("/"), self.written(s))
+
+    def test_home_and_above_start_in_bot_home(self):
+        for folder in (self.env["HOME"], self.tmp):
+            s = self.started("--harness", "copilot", cwd=folder)
+            self.assertEqual(s["cwd"], self.home)
+            self.assertNotIn(self.env["HOME"], self.written(s))
+            self.assertNotIn(self.tmp, self.written(s))
+        # Without the sandbox, as on a VM, the home folder is fine.
+        self.assertEqual(self.started(cwd=self.env["HOME"], BOT_SANDBOX="0")["cwd"], self.env["HOME"])
 
     def test_without_the_sandbox_it_has_every_permission(self):
         s = self.started(BOT_SANDBOX="0")

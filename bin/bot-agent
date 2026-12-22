@@ -272,11 +272,32 @@ def rex_check(harness, cwd):
     return "%s. Delete %s to check again" % (answer, stamp)
 
 
+def place(folder):
+    """Where the agent starts, and what that adds to the folders it may write: the folder, and in a Git
+    repository the whole repository and its .git folder, so it can commit. In the sandbox, the home
+    folder and every folder above it would make all of home writable: the agent starts in BOT_HOME
+    instead. Without the sandbox, as on a VM, it starts anywhere."""
+    folder = os.path.realpath(os.path.expanduser(folder))
+    home = os.path.realpath(os.path.expanduser("~"))
+    if sandbox_on() and (home == folder or home.startswith(folder.rstrip(os.sep) + os.sep)):
+        return os.path.realpath(os.path.expanduser(os.environ["BOT_HOME"])), []
+    write = [folder]
+    try:
+        out = subprocess.run(["git", "-C", folder, "rev-parse", "--show-toplevel", "--git-common-dir"],
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True,
+                             timeout=10).stdout.split("\n")
+        if len(out) >= 2 and out[0] and out[1]:
+            write += [out[0], os.path.realpath(os.path.join(folder, out[1]))]
+    except (OSError, subprocess.SubprocessError):
+        pass  # no git: the folder alone
+    return folder, [p for p in write if p != home]
+
+
 def main():
     p = argparse.ArgumentParser(prog="bot", description="Start this machine's agent. `bot help` lists the commands.")
     p.add_argument("--harness", help="claude or copilot (default: BOT_HARNESS, else claude)")
     p.add_argument("--model")
-    p.add_argument("--dir", help="start here (default: BOT_HOME)")
+    p.add_argument("--dir", help="start here (default: the current folder; BOT_HOME from the home folder)")
     p.add_argument("--write", action="append", default=[], help="another folder it may write to")
     p.add_argument("--prompt", help="the first message")
     p.add_argument("--print", action="store_true", help="print the command as JSON, and start nothing")
@@ -299,12 +320,12 @@ def main():
                 return 1
             text = SETUP % ("\n".join("- %s. Fix: %s" % g for g in gaps), os.path.join(HERE, "README.md"))
             start(command(helper, [CONFIG], prompt=text), ROOT)
-        cwd = os.path.expanduser(a.dir or os.environ["BOT_HOME"])
+        cwd, here = place(a.dir or os.getcwd())
         if sandbox_on():
             warning = rex_check(harness, cwd)
             if warning:
                 print("bot: %s" % warning, file=sys.stderr)
-        start(command(harness, a.write, a.model, a.prompt, a.args), cwd)
+        start(command(harness, here + a.write, a.model, a.prompt, a.args), cwd)
     except Problem as e:
         print("bot: %s" % e, file=sys.stderr)
         return 1

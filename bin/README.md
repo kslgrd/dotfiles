@@ -29,13 +29,16 @@ at the end.
 
 ### `bot`
 
-`bot` starts this machine's agent in `BOT_HOME`. `bot help` lists the commands.
+`bot` starts this machine's agent in the current folder, and the agent may write there. In a Git
+repository it may write to the whole repository and its `.git` folder, so it can commit. In the sandbox,
+from the home folder or a folder above it, `bot` starts in `BOT_HOME` instead, so the whole home
+folder is never writable. Without the sandbox, as on a VM, it starts in the home folder too. `bot help` lists the commands.
 
 | Command | Starts |
 |---|---|
 | `bot` | the harness `BOT_HARNESS` names, else `claude` |
 | `bot --harness copilot` | another harness. `bot` knows `claude` and `copilot`, and refuses one that is not installed |
-| `bot --dir PATH` | the agent in another folder |
+| `bot --dir PATH` | the agent in another folder, as if started there |
 | `bot -- ARGS` | the agent, with ARGS passed to the harness, such as `--resume` |
 
 Plain `claude` or `copilot` starts the raw tool, outside all of this.
@@ -44,7 +47,7 @@ Plain `claude` or `copilot` starts the raw tool, outside all of this.
 is its own boundary, so an agent there runs with every permission. In the sandbox an agent works
 with no approval prompts, and:
 
-- writes only to `BOT_HOME`, the vaults `BOT_VAULTS` lists, this repository, `~/.config/bot`,
+- writes only to the folder it started in, `BOT_HOME`, the vaults `BOT_VAULTS` lists, this repository, `~/.config/bot`,
   `~/.local/state/bot` and the temporary folder. A job adds its worktree and the repository's `.git`
   folder;
 - cannot read the sign-in files: `~/.ssh`, `~/.azure`, `~/.config/gh` and the others in the list;
@@ -244,7 +247,7 @@ shell variables. It is not in Git, because it says where this machine keeps thin
 | `BOT_WORK_VAULT` | none | the vault `bot work` reads |
 | `BOT_PRUNE_LOG` | `Prune Log.md` | the prune log, relative to the vault |
 | `BOT_JOB_NOTES` | none | a vault folder for job notes, for a job with no work item. See `bot job` |
-| `BOT_HOME` | none | the folder `bot` starts the agent in |
+| `BOT_HOME` | none | the folder `bot` starts the agent in from the home folder, in the sandbox. The agent may always write there |
 | `BOT_HARNESS` | `claude` | the harness `bot` starts |
 | `BOT_SANDBOX` | on for macOS, off elsewhere | `1` or `0`. See `bot` |
 | `BOT_REX_CHECK` | `1` | `0` skips the check that Rex works in the sandbox. See `bot` |

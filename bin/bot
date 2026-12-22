@@ -36,8 +36,9 @@ usage() {
   cat <<'USAGE'
 bot - agent CLI
 
-  bot                      start this machine's agent, in BOT_HOME. On a Mac, in
-                           the sandbox. bot --harness copilot picks another
+  bot                      start this machine's agent here. On a Mac, in the
+                           sandbox, and in BOT_HOME from the home folder.
+                           bot --harness copilot picks another
   bot agents               build the instructions every harness loads
   bot session              start or rejoin a tmux agent session.
                            Fallback for a machine without Rex.
