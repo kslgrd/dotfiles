@@ -461,7 +461,7 @@ def git(repo, *args, **kw):
     return r.stdout.strip()
 
 
-HARNESSES = {"claude", "copilot"}  # each has a tested way to start in cmd_start
+HARNESSES = {"claude", "copilot"}  # bot-agent knows how to start each
 
 
 def cmd_start(a):
@@ -524,28 +524,16 @@ def cmd_start(a):
         prompt = "Read %s and do it." % brief
         if a.command:
             command = ["sh", "-c", a.command, "job", prompt]
-        elif a.harness == "copilot":
-            # Tools run without a question. On a machine that sets BOT_JOB_SANDBOX, shell commands
-            # run in the OS sandbox, under .config/copilot/settings.json: BOT_JOB_GITDIR lets a
-            # worktree commit there. Elsewhere, such as a VM, the machine is the boundary.
-            gitdir = os.path.realpath(os.path.join(repo, git(repo, "rev-parse", "--git-common-dir"))) if repo else cwd
-            # This machine's vaults, from BOT_VAULTS in ~/.config/bot/env. The rules name four.
-            vaults = [v for v in os.environ.get("BOT_VAULTS", "").split(":") if v][:4]
-            command = ["env", "BOT_JOB_GITDIR=" + gitdir]
-            command += ["BOT_JOB_VAULT_%d=%s" % (i, v) for i, v in enumerate(vaults, 1)]
-            if os.environ.get("BOT_JOB_SANDBOX"):
-                command += ["copilot", "--sandbox", "--allow-all-tools"]
-            else:
-                command += ["COPILOT_ALLOW_ALL=true", "copilot", "--allow-all"]
-            # The brief and the skills are outside the worktree.
-            command += ["--add-dir", JOBS, "--add-dir", os.path.dirname(HERE)]
-            for v in vaults:
-                command += ["--add-dir", v]
-            command += (["--model", a.model] if a.model else []) + ["-i", prompt]
         else:
-            # Not --add-dir: it opens a dialog at the start that Claude Code does not report to Rex.
-            command = ["claude", "--permission-mode", a.permission_mode]
-            command += (["--model", a.model] if a.model else []) + ["--", prompt]
+            # The same start as an interactive `bot`: the sandbox on a Mac, every permission on a VM.
+            # A worktree commits into the repository's own .git folder, so the job may write there.
+            gitdir = os.path.realpath(os.path.join(repo, git(repo, "rev-parse", "--git-common-dir"))) if repo else cwd
+            ask = [os.path.join(HERE, "bot-agent"), "--print", "--harness", a.harness, "--write", gitdir,
+                   "--write", cwd, "--write", JOBS, "--prompt", prompt] + (["--model", a.model] if a.model else [])
+            r = run(*ask)
+            if r.returncode:
+                raise Problem("bot agent: %s" % one_line(r.stderr, 300))
+            command = json.loads(r.stdout)
 
         session = session_for(a.session, repo or folder)
         j = {
@@ -1031,7 +1019,6 @@ def main():
     s.add_argument("--session", metavar="NAME", help="Rex session (default: this one, else the project's name)")
     s.add_argument("--model")
     s.add_argument("--harness", default="claude", help="claude or copilot (default: claude)")
-    s.add_argument("--permission-mode", default="auto", help="for claude (default: auto)")
     s.add_argument("--command", metavar="SH", help='run this in place of the harness. "$1" is the prompt')
     s = add("report", cmd_report, "a specialist says how its job stands")
     s.add_argument("state", choices=REPORTS)

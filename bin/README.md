@@ -9,6 +9,7 @@ here rather than in `AGENTS.md` or a skill.
 | File | On PATH | Purpose |
 |---|---|---|
 | `bot` | yes | The only entry point. Dispatches to everything else. |
+| `bot-agent` | no | `bot` with no command — start this machine's agent, in the sandbox on a Mac. |
 | `bot-docs` | no | `bot docs` — find documents that do not match the repository. |
 | `bot-job` | no | `bot job` — hand jobs to specialists and hear back from them. |
 | `bot-vault` | no | `bot vault` — check, prune and repair an Obsidian vault. |
@@ -28,7 +29,52 @@ at the end.
 
 ### `bot`
 
-With no arguments, prints help. It starts nothing.
+`bot` starts this machine's agent in the current folder, and the agent may write there. In a Git
+repository it may write to the whole repository and its `.git` folder, so it can commit. In the sandbox,
+from the home folder or a folder above it, `bot` starts in `BOT_HOME` instead, so the whole home
+folder is never writable. Without the sandbox, as on a VM, it starts in the home folder too. `bot help` lists the commands.
+
+| Command | Starts |
+|---|---|
+| `bot` | the harness `BOT_HARNESS` names, else `claude` |
+| `bot --harness copilot` | another harness. `bot` knows `claude` and `copilot`, and refuses one that is not installed |
+| `bot --dir PATH` | the agent in another folder, as if started there |
+| `bot -- ARGS` | the agent, with ARGS passed to the harness, such as `--resume` |
+
+Plain `claude` or `copilot` starts the raw tool, outside all of this.
+
+**The sandbox.** `BOT_SANDBOX` turns it on or off. Unset, it is on for macOS and off elsewhere: a VM
+is its own boundary, so an agent there runs with every permission. In the sandbox an agent works
+with no approval prompts, and:
+
+- writes only to the folder it started in, `BOT_HOME`, the vaults `BOT_VAULTS` lists, this repository, `~/.config/bot`,
+  `~/.local/state/bot` and the temporary folder. A job adds its worktree and the repository's `.git`
+  folder;
+- cannot read the sign-in files: `~/.ssh`, `~/.azure`, `~/.config/gh` and the others in the list;
+- runs `az`, `gh`, `ssh`, `rex` and `git push` with Keith's sign-ins.
+
+`.agents/sandbox.json` describes the sandbox once. `bot-agent` turns it into each harness's settings:
+
+| Harness | In the sandbox | Without it |
+|---|---|---|
+| `claude` | `claude --settings FILE`. `bot` writes FILE under `~/.local/state/bot/agent`, from the description. The five commands above run outside the sandbox, with no prompt. A command with a pipe, such as `gh … \| head`, stays inside it, where they fail | `claude --permission-mode bypassPermissions` |
+| `copilot` | `copilot --sandbox --allow-all-tools --allow-all-paths`, under `.config/copilot/settings.json`, which `install.sh` links to `~/.copilot/settings.json`. `bot` passes the writable folders as `BOT_WRITE_1` to `BOT_WRITE_20`. Copilot cannot run one command outside its sandbox, so `~/.azure` is writable for `az`. It has no socket rule, so Rex's socket is writable, and nothing else in Rex's folder. `git` and `gh` sign in through Copilot's own proxy (`sandbox.auth`). That works over HTTPS only, so `bot` sends `git@github.com:` remotes over HTTPS | `COPILOT_ALLOW_ALL=true copilot --allow-all` |
+
+Copilot's sign-ins in the sandbox need its proxy certificate in the Keychain. Copilot asks once, and
+Keith approves it with his password.
+
+**Rex in the sandbox.** Rex is not ours. Claude Code runs `rex` outside its sandbox; Copilot
+cannot, so it reaches Rex only at its socket's path, and so does a `rex` in a Claude Code pipe.
+The sandbox allows the socket `REX_SERVER` names, which Rex sets in every pane, and Rex's default
+socket. Before it starts an agent in the sandbox, `bot` checks that one of them is there. After the
+harness, Rex or the sandbox changes, it also has the harness run `rex whoami` in its sandbox once,
+which takes a few seconds of model time, and keeps the answer under `~/.local/state/bot/agent`.
+When either check fails, `bot` prints a warning and starts the agent anyway. `BOT_REX_CHECK=0` skips
+both.
+
+On a machine that is not set up, `bot` lists what is missing and the command that fixes each, then
+offers to start an agent to help. It needs `~/.config/bot/env`, `BOT_HOME`, the harness, the built
+instructions (`bot agents`) and `BOT_VAULTS`.
 
 ### `bot agents`
 
@@ -124,23 +170,10 @@ uses it. The `coordinator` skill says how. It needs Rex.
 | `specialists` | The skills on this machine with `capability: specialist` in their frontmatter. |
 | `watch` | The watcher. The other commands start it in a tab named `job-watcher`. |
 
-Each harness starts without a dialog, because a dialog at the start stops a job before it reports:
-
-| Harness | Starts as |
-|---|---|
-| `claude` | `claude --permission-mode auto`. `--permission-mode` changes it |
-| `copilot` | `copilot -i --allow-all`: every tool, path and site, with no question. With `BOT_JOB_SANDBOX` set: `copilot -i --sandbox --allow-all-tools` instead. `--add-dir` gives it the job folder and this repository, for the brief and the skills |
-
-A VM is its own boundary, so a specialist there runs with every permission. A machine where that is
-too much, such as a laptop, sets `BOT_JOB_SANDBOX=1` in `~/.config/bot/env`. Its Copilot specialists
-then run shell commands in the operating system's sandbox, under the rules in
-`.config/copilot/settings.json`, linked to `~/.copilot/settings.json`. Those commands can write only
-to the worktree, `~/.local/state/bot`, the repository's `.git` folder, which `BOT_JOB_GITDIR` names,
-and the vaults that `BOT_VAULTS` lists, up to four. They can read this repository and
-`~/.config/bot`. They cannot read `~/.ssh` or anything else in the home folder. The sandbox gives
-them no sign-in, so `bot job pr` fails inside it: the specialist reports `blocked`, and the
-coordinator runs `bot job pr NAME`. The rules apply to your own Copilot sessions only when you turn
-the sandbox on.
+A specialist starts exactly as `bot` starts an agent, sandbox included: see `bot`. It may also write
+to its worktree, the repository's `.git` folder and the job folder. No dialog may open at the start,
+because a dialog stops a job before it reports. If `bot job pr` fails in the sandbox, the specialist
+reports `blocked`, and the coordinator runs `bot job pr NAME`.
 
 Each machine needs one step by hand: start `copilot` once in `~/.local/state/bot/worktrees` and
 choose "Yes, and remember this folder". Every worktree inside it is then trusted. Rex shows that
@@ -214,7 +247,10 @@ shell variables. It is not in Git, because it says where this machine keeps thin
 | `BOT_WORK_VAULT` | none | the vault `bot work` reads |
 | `BOT_PRUNE_LOG` | `Prune Log.md` | the prune log, relative to the vault |
 | `BOT_JOB_NOTES` | none | a vault folder for job notes, for a job with no work item. See `bot job` |
-| `BOT_JOB_SANDBOX` | none | set it to run Copilot specialists in the sandbox. See `bot job` |
+| `BOT_HOME` | none | the folder `bot` starts the agent in from the home folder, in the sandbox. The agent may always write there |
+| `BOT_HARNESS` | `claude` | the harness `bot` starts |
+| `BOT_SANDBOX` | on for macOS, off elsewhere | `1` or `0`. See `bot` |
+| `BOT_REX_CHECK` | `1` | `0` skips the check that Rex works in the sandbox. See `bot` |
 | `BOT_MACHINE` | the hostname | this machine's name, as its note in the vault gives it. A job records it |
 
 The same folder holds this machine's part of the instructions, `AGENTS.md`. See `bot agents`.

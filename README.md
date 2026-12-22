@@ -29,6 +29,7 @@ In VS Code settings: `"dotfiles.repository": "kslgrd/dotfiles"`. Containers clon
 | --- | --- |
 | `.agents/AGENTS.md` | How to work with Keith. Names no host, no bot and no private place. |
 | `.agents/STYLE.md` | Writing style for documents, notes and commits. |
+| `.agents/sandbox.json` | What an agent may write, read and run with sign-ins on a Mac. See `bot` in [`bin/README.md`](bin/README.md) |
 | `.agents/skills/<name>/SKILL.md` | A reusable skill. |
 | `bin/` | Scripted actions. See [`bin/README.md`](bin/README.md). |
 
@@ -66,7 +67,7 @@ machine's Nix repo. Secrets belong in neither.
 | --- | --- |
 | `.zshrc`, `aliases.zsh` | shell. A new shell prints this machine's name from `~/.config/bot/banner.txt`. Without that file, it prints the hostname |
 | `.config/{git,nvim,starship.toml,tmux}` | tool config, linked by `install.sh` |
-| `.config/copilot/settings.json` | the Copilot CLI's sandbox rules for specialists. See `bot job` in [`bin/README.md`](bin/README.md) |
+| `.config/copilot/settings.json` | the Copilot CLI's sandbox rules, built to match `.agents/sandbox.json`. See `bot` in [`bin/README.md`](bin/README.md) |
 | `.config/brewfile/Brewfile` | everything installed via Homebrew |
 | `.agents/` | shared agent instructions, style guide and skills |
 | `bin/` | the `bot` command. See [`bin/README.md`](bin/README.md) |

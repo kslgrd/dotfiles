@@ -2,28 +2,46 @@
   "sandbox": {
     "allowBypass": false,
     "auth": {
-      "git": false,
-      "gh": false
+      "git": true,
+      "gh": true
     },
     "userPolicy": {
       "filesystem": {
         "readwritePaths": [
           ".",
-          "$HOME/.local/state/bot",
-          "${BOT_JOB_GITDIR:-.}",
-          "${BOT_JOB_VAULT_1:-.}",
-          "${BOT_JOB_VAULT_2:-.}",
-          "${BOT_JOB_VAULT_3:-.}",
-          "${BOT_JOB_VAULT_4:-.}"
+          "${BOT_WRITE_1:-.}",
+          "${BOT_WRITE_2:-.}",
+          "${BOT_WRITE_3:-.}",
+          "${BOT_WRITE_4:-.}",
+          "${BOT_WRITE_5:-.}",
+          "${BOT_WRITE_6:-.}",
+          "${BOT_WRITE_7:-.}",
+          "${BOT_WRITE_8:-.}",
+          "${BOT_WRITE_9:-.}",
+          "${BOT_WRITE_10:-.}",
+          "${BOT_WRITE_11:-.}",
+          "${BOT_WRITE_12:-.}",
+          "${BOT_WRITE_13:-.}",
+          "${BOT_WRITE_14:-.}",
+          "${BOT_WRITE_15:-.}",
+          "${BOT_WRITE_16:-.}",
+          "${BOT_WRITE_17:-.}",
+          "${BOT_WRITE_18:-.}",
+          "${BOT_WRITE_19:-.}",
+          "${BOT_WRITE_20:-.}"
         ],
-        "readonlyPaths": [
-          "$HOME/.dotfiles",
-          "$HOME/.config/bot",
-          "$HOME/.config/git"
-        ],
+        "readonlyPaths": [],
         "deniedPaths": [
-          "$HOME/.ssh"
+          "~/.ssh",
+          "~/.aws",
+          "~/.gnupg",
+          "~/.config/gh",
+          "~/.netrc"
         ]
+      },
+      "network": {
+        "allowOutbound": true,
+        "allowLocalNetwork": true
       }
     }
   }

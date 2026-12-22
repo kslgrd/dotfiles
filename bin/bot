@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # bot - Keith's agent CLI. Works on every machine: macOS and Linux.
 #
-# Subcommands are the scripted actions. With no arguments it prints help.
+# Subcommands are the scripted actions. With no arguments it starts the agent: bin/bot-agent.
 # Rex is the multiplexer. The tmux agent session is a fallback for a machine
 # where Rex is unavailable, so it starts only when asked: `bot session`.
 # Scripting beats instructing a model: cheaper and reliable.
@@ -36,6 +36,9 @@ usage() {
   cat <<'USAGE'
 bot - agent CLI
 
+  bot                      start this machine's agent here. On a Mac, in the
+                           sandbox, and in BOT_HOME from the home folder.
+                           bot --harness copilot picks another
   bot agents               build the instructions every harness loads
   bot session              start or rejoin a tmux agent session.
                            Fallback for a machine without Rex.
@@ -201,7 +204,8 @@ main() {
   if agents_stale && cmd_agents >/dev/null; then
     echo "bot: rebuilt $BUILT. A session that started earlier still has the old instructions." >&2
   fi
-  if [[ $# -eq 0 ]]; then usage; return; fi
+  # No command, or only options: start this machine's agent.
+  if [[ $# -eq 0 || "$1" == -* && "$1" != "-h" && "$1" != "--help" ]]; then exec "$HERE/bot-agent" "$@"; fi
   local sub="$1"; shift
   case "$sub" in
     agents)         cmd_agents "$@" ;;
