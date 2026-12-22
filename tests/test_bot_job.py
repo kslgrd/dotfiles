@@ -359,7 +359,7 @@ class JobTest(unittest.TestCase):
         self.assertEqual(self.git(self.job()["cwd"], "branch", "--show-current"), "job/one")
 
     def test_copilot_runs_free_unless_the_machine_asks_for_the_sandbox(self):
-        self.start("vm", "--harness", "copilot")
+        self.start("vm", "--harness", "copilot", env={"BOT_SANDBOX": "0"})
         command = json.load(open(os.path.join(self.fake, "vm.json")))["command"]
         self.assertIn("COPILOT_ALLOW_ALL=true", command)
         self.assertIn("--allow-all", command)
@@ -367,17 +367,23 @@ class JobTest(unittest.TestCase):
 
     def test_copilot_starts_without_a_dialog(self):
         notes = os.path.join(self.tmp, "notes")
-        self.start("cp", "--harness", "copilot", "--model", "gpt-5", env={"BOT_VAULTS": notes, "BOT_JOB_SANDBOX": "1"})
+        self.start("cp", "--harness", "copilot", "--model", "gpt-5", env={"BOT_VAULTS": notes, "BOT_SANDBOX": "1"})
         command = json.load(open(os.path.join(self.fake, "cp.json")))["command"]
         self.assertIn("--sandbox", command)
         self.assertFalse([c for c in command if c.startswith("COPILOT_ALLOW_ALL")])
-        self.assertIn("BOT_JOB_GITDIR=" + os.path.realpath(os.path.join(self.repo, ".git")), command)
+        written = [c.split("=", 1)[1] for c in command if c.startswith("BOT_WRITE_")]
+        self.assertIn(os.path.realpath(os.path.join(self.repo, ".git")), written)
         self.assertEqual(command[command.index("-i") + 1].split()[0], "Read")
-        self.assertIn(os.path.join(self.state, "jobs"), command)
-        self.assertIn(ROOT, command)
+        self.assertIn(os.path.realpath(os.path.join(self.state, "jobs")), written)
+        self.assertIn(ROOT, written)
         self.assertIn("gpt-5", command)
-        self.assertIn("BOT_JOB_VAULT_1=" + notes, command)
-        self.assertIn(notes, command[command.index("--add-dir"):])
+        self.assertIn(notes, written)
+
+    def test_claude_jobs_get_the_same_sandbox_as_bot(self):
+        self.start("cl", env={"BOT_SANDBOX": "1"})
+        command = json.load(open(os.path.join(self.fake, "cl.json")))["command"]
+        self.assertEqual(command[:2], ["claude", "--settings"])
+        self.assertEqual(command[-2], "--")
 
     def test_a_failed_start_leaves_nothing(self):
         open(os.path.join(self.fake, "refuse"), "w").close()

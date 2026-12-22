@@ -1,0 +1,28 @@
+{
+  "write": [
+    "$BOT_HOME",
+    "$BOT_VAULTS",
+    "$DOTFILES",
+    "~/.config/bot",
+    "~/.local/state/bot",
+    "$TMPDIR"
+  ],
+  "hidden": [
+    "~/.ssh",
+    "~/.azure",
+    "~/.aws",
+    "~/.gnupg",
+    "~/.config/gh",
+    "~/.netrc"
+  ],
+  "outside": {
+    "az": ["~/.azure"],
+    "gh": [],
+    "ssh": [],
+    "rex": [],
+    "git push": []
+  },
+  "sockets": [
+    "~/Library/Application Support/rex/server.sock"
+  ]
+}

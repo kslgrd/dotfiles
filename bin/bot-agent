@@ -1,0 +1,235 @@
+#!/usr/bin/env python3
+"""bot agent - start this machine's agent: in the sandbox on a Mac, with every permission on a VM.
+
+`bot` with no command runs this. `bot job start` asks it for the command a specialist runs, so an
+interactive session and a specialist always get the same sandbox.
+
+The sandbox is described once, in .agents/sandbox.json. This file turns that description into each
+harness's own settings. See `bot` in bin/README.md.
+
+Python 3.9 and the standard library only.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import shutil
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(HERE)
+DESCRIPTION = os.path.join(ROOT, ".agents", "sandbox.json")
+STATE = os.environ.get("BOT_STATE") or os.environ.get("BOT_JOB_STATE") or os.path.expanduser("~/.local/state/bot")
+CONFIG = os.environ.get("BOT_CONFIG") or os.path.expanduser("~/.config/bot")
+HARNESSES = ("claude", "copilot")  # each has a tested way to start, below
+SLOTS = 20  # .config/copilot/settings.json names BOT_WRITE_1 to BOT_WRITE_20
+
+
+class Problem(Exception):
+    pass
+
+
+def sandbox_on():
+    """BOT_SANDBOX=1 or 0. Unset: on for macOS, where Keith works; off elsewhere, such as a VM."""
+    value = os.environ.get("BOT_SANDBOX", "").strip().lower()
+    if value in ("1", "true", "yes", "on"):
+        return True
+    if value in ("0", "false", "no", "off"):
+        return False
+    return platform.system() == "Darwin"
+
+
+def expand(entry):
+    """One entry of the description, as absolute paths. $BOT_VAULTS holds several."""
+    if entry == "$BOT_VAULTS":
+        return [os.path.expanduser(v) for v in os.environ.get("BOT_VAULTS", "").split(":") if v]
+    if entry == "$DOTFILES":
+        return [ROOT]
+    if entry.startswith("$"):
+        value = os.environ.get(entry[1:], "")
+        return [os.path.expanduser(value)] if value else []
+    return [os.path.expanduser(entry)]
+
+
+def unique(paths):
+    seen, out = set(), []
+    for p in paths:
+        p = os.path.realpath(p) if os.path.exists(p) else os.path.abspath(p)
+        if p not in seen:
+            seen.add(p)
+            out.append(p)
+    return out
+
+
+def describe(extra=()):
+    with open(DESCRIPTION) as f:
+        d = json.load(f)
+    return {
+        "write": unique([p for e in d["write"] for p in expand(e)] + list(extra)),
+        "hidden": unique([p for e in d["hidden"] for p in expand(e)]),
+        "outside": d["outside"],
+        "sockets": unique([p for e in d["sockets"] for p in expand(e)]),
+    }
+
+
+def rule_path(p):
+    """Claude Code reads `~/x` from home and `//x` from the root. A bare `/x` is not absolute there."""
+    home = os.path.expanduser("~")
+    if p == home or p.startswith(home + os.sep):
+        return "~" + p[len(home):]
+    return "/" + p
+
+
+def claude_settings(d):
+    write = [rule_path(p) for p in d["write"]]
+    hidden = [rule_path(p) for p in d["hidden"]]
+    outside = sorted(d["outside"])
+    return {
+        "permissions": {
+            "defaultMode": "acceptEdits",
+            "additionalDirectories": d["write"],
+            "allow": ["Read", "WebFetch", "WebSearch"]
+                     + ["Edit(%s/**)" % p for p in write]  # Edit rules cover every file-writing tool
+                     + [r for c in outside for r in ("Bash(%s)" % c, "Bash(%s *)" % c)],
+            "deny": [r for p in hidden for r in ("Read(%s)" % p, "Read(%s/**)" % p, "Edit(%s/**)" % p)],
+        },
+        "sandbox": {
+            "enabled": True,
+            "failIfUnavailable": True,
+            "autoAllowBashIfSandboxed": True,
+            "allowUnsandboxedCommands": False,
+            # These use Keith's sign-ins, so they run outside the sandbox. Nothing else may read them.
+            "excludedCommands": [r for c in outside for r in (c, c + " *")],
+            "filesystem": {"allowWrite": write, "denyRead": hidden},
+            "network": {"allowedDomains": ["*"], "allowUnixSockets": d["sockets"]},
+        },
+    }
+
+
+def copilot_write(d):
+    """Copilot cannot run one command outside its sandbox. A path such a command needs is opened.
+    Copilot has no socket rule: a socket it may connect to must be writable."""
+    needs = unique([p for paths in d["outside"].values() for e in paths for p in expand(e)]
+                   + [p for e in d["sockets"] for p in expand(e)])
+    return d["write"] + [p for p in needs if p not in d["write"]]
+
+
+def settings_file(harness, settings):
+    text = json.dumps(settings, indent=2, sort_keys=True) + "\n"
+    folder = os.path.join(STATE, "agent")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "%s-%s.json" % (harness, hashlib.sha256(text.encode()).hexdigest()[:12]))
+    if not os.path.exists(path):
+        tmp = path + ".%d" % os.getpid()
+        with open(tmp, "w") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    return path
+
+
+def command(harness, extra_write=(), model=None, prompt=None, args=(), sandbox=None, check=True):
+    """The argv that starts HARNESS here. Starts with `env` when it needs variables set."""
+    sandbox = sandbox_on() if sandbox is None else sandbox
+    if harness not in HARNESSES:
+        raise Problem("bot knows how to start: %s" % ", ".join(HARNESSES))
+    if check and not shutil.which(harness):
+        raise Problem("%s is not installed on this machine" % harness)
+    d = describe(extra_write)
+    if harness == "claude":
+        if sandbox:
+            argv = ["claude", "--settings", settings_file("claude", claude_settings(d))]
+        else:
+            argv = ["claude", "--permission-mode", "bypassPermissions"]
+        argv += (["--model", model] if model else []) + list(args)
+        return argv + (["--", prompt] if prompt else [])
+    # copilot
+    if sandbox:
+        write = copilot_write(d)
+        if len(write) > SLOTS:
+            raise Problem("the Copilot settings name %d writable folders; this needs %d" % (SLOTS, len(write)))
+        env = ["BOT_WRITE_%d=%s" % (i, p) for i, p in enumerate(write, 1)]
+        # Copilot's sandbox signs git in over HTTPS only (sandbox.auth.git), so ssh remotes go over HTTPS.
+        env += ["GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=url.https://github.com/.insteadOf",
+                "GIT_CONFIG_VALUE_0=git@github.com:"]
+        argv = ["env"] + env + ["copilot", "--sandbox", "--allow-all-tools", "--allow-all-paths"]
+    else:
+        argv = ["env", "COPILOT_ALLOW_ALL=true", "copilot", "--allow-all"]
+    argv += (["--model", model] if model else []) + list(args)
+    return argv + (["-i", prompt] if prompt else [])
+
+
+def missing():
+    """What stops `bot` from starting an agent here, each with its fix."""
+    out = []
+    if not os.path.isfile(os.path.join(CONFIG, "env")):
+        out.append(("This machine has no settings: %s/env" % CONFIG,
+                    "mkdir -p %s && $EDITOR %s/env   # bin/README.md lists the settings" % (CONFIG, CONFIG)))
+    home = os.environ.get("BOT_HOME", "")
+    if not home or not os.path.isdir(os.path.expanduser(home)):
+        out.append(("BOT_HOME, the folder bot starts in, is %s" % ("not set" if not home else "missing: " + home),
+                    "echo 'BOT_HOME=\"$HOME/Bots\"' >> %s/env && mkdir -p ~/Bots" % CONFIG))
+    harness = os.environ.get("BOT_HARNESS") or "claude"
+    if not shutil.which(harness):
+        out.append(("The default harness, %s, is not installed" % harness, "install it, or set BOT_HARNESS"))
+    if not os.path.exists(os.path.expanduser("~/.agents/AGENTS.md")):
+        out.append(("The agents' instructions are not built", "bot agents"))
+    if not os.environ.get("BOT_VAULTS"):
+        out.append(("BOT_VAULTS names no vault", "echo 'BOT_VAULTS=\"$HOME/Vaults/NAME\"' >> %s/env" % CONFIG))
+    return out
+
+
+SETUP = ("This machine is not set up for `bot` yet. What is missing:\n%s\n"
+         "Read the `bot` section of %s, then help Keith fix each one. Ask him what you cannot know, "
+         "such as which vaults this machine keeps.")
+
+
+def start(argv, cwd):
+    os.chdir(cwd)
+    if argv[0] == "env":
+        i = 1
+        while "=" in argv[i]:
+            k, v = argv[i].split("=", 1)
+            os.environ[k] = v
+            i += 1
+        argv = argv[i:]
+    os.execvp(argv[0], argv)
+
+
+def main():
+    p = argparse.ArgumentParser(prog="bot", description="Start this machine's agent. `bot help` lists the commands.")
+    p.add_argument("--harness", help="claude or copilot (default: BOT_HARNESS, else claude)")
+    p.add_argument("--model")
+    p.add_argument("--dir", help="start here (default: BOT_HOME)")
+    p.add_argument("--write", action="append", default=[], help="another folder it may write to")
+    p.add_argument("--prompt", help="the first message")
+    p.add_argument("--print", action="store_true", help="print the command as JSON, and start nothing")
+    p.add_argument("args", nargs="*", help="after --: passed to the harness")
+    a = p.parse_args()
+    harness = a.harness or os.environ.get("BOT_HARNESS") or "claude"
+    try:
+        if a.print:
+            print(json.dumps(command(harness, a.write, a.model, a.prompt, a.args, check=False)))
+            return 0
+        gaps = missing()
+        if gaps:
+            print("bot: this machine is not set up yet.\n")
+            for what, fix in gaps:
+                print("  - %s\n      %s" % (what, fix))
+            helper = next((h for h in (harness,) + HARNESSES if shutil.which(h)), None)
+            if not helper or not sys.stdin.isatty():
+                return 1
+            if input("\nStart %s to help with this? [y/N] " % helper).strip().lower() not in ("y", "yes"):
+                return 1
+            text = SETUP % ("\n".join("- %s. Fix: %s" % g for g in gaps), os.path.join(HERE, "README.md"))
+            start(command(helper, [CONFIG], prompt=text), ROOT)
+        cwd = os.path.expanduser(a.dir or os.environ["BOT_HOME"])
+        start(command(harness, a.write, a.model, a.prompt, a.args), cwd)
+    except Problem as e:
+        print("bot: %s" % e, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
