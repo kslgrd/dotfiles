@@ -9,7 +9,7 @@ The tools remember. The coordinator judges. Keith decides what only he can decid
 | Part | What it is |
 |---|---|
 | Coordinator | An agent session that Keith talks to. It writes briefs, starts jobs, answers questions and checks results |
-| Specialist | An agent session in its own Rex tab, with one brief. Today: developer, researcher, prototyper |
+| Specialist | An agent session in its own Rex tab, with one brief. Today: developer, researcher, prototyper, judge |
 | Job | One work item, one specialist, one tab. In a Git repository, also one worktree on branch `job/NAME`. The work item in the vault is its brief and its record |
 | Inbox | A folder of messages. A message stays unread until someone marks it handled |
 | Watcher | A program in the tab `job-watcher`. It looks at every open job, and it is not an agent |
@@ -48,6 +48,19 @@ A message to a specialist is typed into its tab. A message from a specialist goe
 | Its program ended | A crash, a closed tab or a reboot |
 | A pull request merged or closed | `gh` for GitHub, `az` with its `azure-devops` extension for Azure DevOps |
 | A GitHub pull request failed its checks | Azure DevOps checks are not read |
+
+## What the judge returns
+
+The judge reviews one plan, pull request, ready check or rework round, as Keith would. It reads the code and changes nothing. It does not post, approve or merge. The coordinator drives the loop and posts.
+
+| Review | Input | Result |
+|---|---|---|
+| Plan | A plan or spec, with its story, spec and prototype | Approve or revise |
+| Pull request | A draft pull request | Principle-tagged comments |
+| Ready | A pull request that may go to Keith | Ready, or the failed checks |
+| Rework | A pull request after rework | A status and a next action for each thread |
+
+Every review ends with a verdict (approve, revise or ask Keith), questions for Keith that each have a recommended default, and a human-eyes list of new names and placements. The judge writes it under `## Notes` in the work item, then reports `done`. [`.agents/skills/judge/SKILL.md`](../.agents/skills/judge/SKILL.md) holds the method.
 
 ## Use it
 
