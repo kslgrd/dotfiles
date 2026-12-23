@@ -6,3 +6,9 @@
 .config/gh/
 .config/op/
 .config/gcloud/
+
+# Python writes these beside bot's scripts, and each machine's copy differs. A tracked one blocks a pull.
+__pycache__/
+
+# Copilot's lock beside the settings file that install.sh links into ~/.copilot.
+.config/copilot/settings.json.lock
