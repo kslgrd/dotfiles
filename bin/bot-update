@@ -1,0 +1,338 @@
+#!/usr/bin/env python3
+"""bot update - keep this machine's repositories current, and say when it cannot.
+
+A timer runs it every hour. It fast-forwards a clean checkout and runs its install.sh. It never merges,
+commits or discards. When a new version fails to install, it goes back to the version that worked.
+See `bot update` in bin/README.md.
+
+Python 3.9 and the standard library only.
+"""
+
+import argparse
+import datetime
+import fcntl
+import json
+import os
+import platform
+import re
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(HERE)
+HOME = os.path.expanduser("~")
+STATE = os.path.join(os.environ.get("BOT_STATE") or os.path.join(HOME, ".local/state/bot"), "update")
+MINE = os.path.join(STATE, "state.json")
+WAITING = os.path.join(STATE, "waiting")
+LABEL = "bot-update"
+NOW = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+AT_ONCE = ("broken", "missing")  # every other problem may pass by itself, or be work in progress
+GRACE = datetime.timedelta(days=1)
+SILENT = datetime.timedelta(days=3)
+HEARTBEAT = datetime.timedelta(hours=12)
+
+
+def machine():
+    return os.environ.get("BOT_MACHINE") or platform.node().split(".")[0]
+
+
+def repos():
+    fleet = os.path.expanduser(os.environ.get("BOT_FLEET", ""))
+    return [ROOT] + ([fleet] if fleet else [])
+
+
+def clean(text, limit=200):
+    return re.sub(r"[\x00-\x1f\x7f-\x9f]+", " ", str(text)).strip()[:limit]
+
+
+def when(text):
+    return datetime.datetime.fromisoformat(text)
+
+
+def load(path, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return default
+
+
+def save(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = "%s.%d" % (path, os.getpid())
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+def run(argv, cwd, timeout=120):
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    env.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes -o ConnectTimeout=10")
+    try:
+        r = subprocess.run(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.STDOUT, universal_newlines=True, timeout=timeout)
+        return r.returncode, r.stdout.rstrip()
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 1, str(e)
+
+
+def last(text):
+    lines = [l for l in text.splitlines() if l.strip()]
+    return clean(lines[-1]) if lines else "no output"
+
+
+def install(repo):
+    """Run the repository's install.sh, then check that bot still starts. Returns what failed, or None."""
+    script = os.path.join(repo, "install.sh")
+    if os.path.exists(script):
+        code, out = run([script], repo, 600)
+        if code:
+            return "install.sh: " + last(out)
+    bot = os.path.join(ROOT, "bin", "bot")
+    code, out = run([bot, "help"], repo)
+    return "bot help: " + last(out) if code else None
+
+
+def update(repo, before):
+    """Bring one repository up to date. Returns (state, detail, failed commit)."""
+    def git(*a):
+        return run(["git"] + list(a), repo)
+
+    bad = before.get("bad")
+    if git("rev-parse", "--git-dir")[0]:
+        return "missing", "no Git repository here", bad
+    code, out = git("fetch", "--quiet", "origin")
+    if code:
+        return "offline", last(out), bad
+    branch = git("rev-parse", "--abbrev-ref", "HEAD")[1]
+    if branch != "main":
+        return "branch", "on %s, not main" % branch, bad
+    edits = git("status", "--porcelain")[1].splitlines()
+    if edits:
+        names = [l[3:] for l in edits]
+        return "edited", ", ".join(names[:5]) + (" and %d more" % (len(names) - 5) if len(names) > 5 else ""), bad
+    ahead = git("rev-list", "--count", "origin/main..HEAD")[1]
+    if ahead != "0":
+        return "unpushed", "%s commit(s) not on origin/main" % ahead, bad
+    old, new = git("rev-parse", "HEAD")[1], git("rev-parse", "origin/main")[1]
+    if old == new:
+        return "ok", old[:7], None
+    if new == bad:
+        return "broken", before.get("detail", ""), bad
+    code, out = git("merge", "--ff-only", "--quiet", "origin/main")
+    if code:
+        return "broken", "merge: " + last(out), new
+    failed = install(repo)
+    if not failed:
+        return "ok", new[:7], None
+    # The checkout was clean, so this loses nothing. --keep refuses if install.sh changed a tracked file.
+    code, out = git("reset", "--quiet", "--keep", old)
+    detail = "%s failed: %s" % (new[:7], failed)
+    if code:
+        return "broken", detail + ". Could not go back: " + last(out), new
+    again = install(repo)
+    return "broken", detail + (". %s fails too: %s" % (old[:7], again) if again else ". Went back to " + old[:7]), new
+
+
+def short(path):
+    return "~" + path[len(HOME):] if path.startswith(HOME + os.sep) else path
+
+
+def check():
+    before = load(MINE, {"repos": {}})
+    after = {"machine": machine(), "checked": NOW.isoformat(), "repos": {}}
+    for repo in repos():
+        old = before["repos"].get(short(repo), {})
+        state, detail, bad = update(repo, old)
+        same = old.get("state") == state
+        after["repos"][short(repo)] = {"state": state, "detail": clean(detail), "bad": bad,
+                                       "since": old["since"] if same else NOW.isoformat()}
+    # An install.sh leaves a file here for a step that needs a person. The step removes it.
+    for name in sorted(os.listdir(WAITING)) if os.path.isdir(WAITING) else []:
+        old = before["repos"].get(name, {})
+        with open(os.path.join(WAITING, name)) as f:
+            after["repos"][name] = {"state": "waiting", "detail": clean(f.read()),
+                                    "since": old.get("since", NOW.isoformat())}
+    save(MINE, json.dumps(after, indent=2) + "\n")
+    return after
+
+
+def shared():
+    vault = os.environ.get("BOT_WORK_VAULT")
+    vault = os.path.expanduser(vault) if vault else ""
+    return os.path.join(vault, "_data", "updates") if os.path.isdir(vault) else None
+
+
+def read_note(path):
+    try:
+        with open(path) as f:
+            m = re.search(r"```json\n(.*?)\n```", f.read(), re.S)
+        d = json.loads(m.group(1)) if m else None
+        when(d["checked"])
+        for r in d["repos"].values():
+            when(r["since"])
+        return d
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+
+
+def publish(mine):
+    """Write this machine's note. Only when something changed, or twice a day as a sign of life."""
+    folder = shared()
+    if not folder:
+        return
+    path = os.path.join(folder, re.sub(r"[^\w-]", "-", mine["machine"]) + ".md")
+    old = read_note(path)
+    if old and old["repos"] == mine["repos"] and NOW - when(old["checked"]) < HEARTBEAT:
+        return
+    save(path, "---\ntype: machine-update\n---\n\n# Updates on %s\n\n`bot update` on that machine writes this "
+               "note. `bot update status` reads it.\n\n```json\n%s\n```\n"
+               % (mine["machine"], json.dumps(mine, indent=2)))
+
+
+def everyone():
+    """Every machine's last report. This machine's comes from its own state, which is newer."""
+    folder, out = shared(), {}
+    for name in sorted(os.listdir(folder)) if folder and os.path.isdir(folder) else []:
+        d = read_note(os.path.join(folder, name)) if name.endswith(".md") else None
+        if d:
+            out[clean(d["machine"], 40)] = d
+    mine = load(MINE, None)
+    if mine:
+        out[mine["machine"]] = mine
+    return out
+
+
+def problems():
+    """What Keith or an agent should act on now: (key, line)."""
+    out = []
+    for name, d in everyone().items():
+        quiet = NOW - when(d["checked"])
+        if quiet > (GRACE if name == machine() else SILENT):
+            out.append(("%s silent %s" % (name, d["checked"]),
+                        "%s has not checked for updates in %d days" % (name, quiet.days)))
+        for repo, r in d["repos"].items():
+            if r["state"] != "ok" and (r["state"] in AT_ONCE or NOW - when(r["since"]) >= GRACE):
+                out.append(("%s %s %s %s" % (name, repo, r["state"], r["since"]),
+                            "%s: %s %s: %s" % (name, clean(repo, 80), clean(r["state"], 20), clean(r["detail"]))))
+    return out
+
+
+def notify():
+    """On a Mac, tell Keith once about each problem on any machine."""
+    if platform.system() != "Darwin" or os.environ.get("BOT_NOTIFY") == "0":
+        return
+    path = os.path.join(STATE, "told.json")
+    told, now = load(path, []), problems()
+    for key, line in now:
+        if key not in told:
+            run(["osascript", "-e", "on run argv", "-e",
+                 'display notification (item 1 of argv) with title "bot update"', "-e", "end run", line], HOME, 15)
+    save(path, json.dumps([k for k, _ in now]) + "\n")
+
+
+PLIST = """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>%(label)s</string>
+<key>ProgramArguments</key><array><string>/bin/sh</string><string>-c</string>
+<string>PATH="%(path)s" exec "$HOME/.local/bin/bot" update</string></array>
+<key>StartInterval</key><integer>3600</integer>
+<key>RunAtLoad</key><true/>
+<key>StandardOutPath</key><string>%(log)s</string>
+<key>StandardErrorPath</key><string>%(log)s</string>
+</dict></plist>
+"""
+SERVICE = """[Unit]
+Description=Keep this machine's repositories current
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'PATH="%(path)s" exec "$HOME/.local/bin/bot" update'
+"""
+TIMER = """[Unit]
+Description=Run bot update every hour
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=300
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+"""
+PATHS = ("$HOME/.local/bin:$HOME/.nix-profile/bin:/nix/var/nix/profiles/default/bin:"
+         "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
+
+
+def timer():
+    """Set up the hourly run. Changes nothing when it is already there: a reload would stop the run that asked."""
+    fill = {"label": LABEL, "path": PATHS, "log": os.path.join(STATE, "log")}
+    os.makedirs(STATE, exist_ok=True)
+    if platform.system() == "Darwin":
+        path = os.path.join(HOME, "Library/LaunchAgents", LABEL + ".plist")
+        domain = "gui/%d" % os.getuid()
+        loaded = run(["launchctl", "print", "%s/%s" % (domain, LABEL)], HOME)[0] == 0
+        try:
+            with open(path) as f:
+                same = f.read() == PLIST % fill
+        except OSError:
+            same = False
+        if same and loaded:
+            return 0
+        save(path, PLIST % fill)
+        if loaded:
+            run(["launchctl", "bootout", "%s/%s" % (domain, LABEL)], HOME)
+        code, out = run(["launchctl", "bootstrap", domain, path], HOME)
+    elif shutil.which("systemctl") and run(["systemctl", "--user", "show-environment"], HOME)[0] == 0:
+        units = os.path.join(HOME, ".config/systemd/user")
+        save(os.path.join(units, LABEL + ".service"), SERVICE % fill)
+        save(os.path.join(units, LABEL + ".timer"), TIMER)
+        run(["systemctl", "--user", "daemon-reload"], HOME)
+        code, out = run(["systemctl", "--user", "enable", "--now", LABEL + ".timer"], HOME)
+    else:
+        print("bot update: no launchd or systemd here, so nothing runs it. Run it by hand", file=sys.stderr)
+        return 0
+    if code:
+        print("bot update: could not set up the timer: %s" % last(out), file=sys.stderr)
+    return code
+
+
+def show(d):
+    print("%s, checked %s" % (d["machine"], when(d["checked"]).astimezone().strftime("%Y-%m-%d %H:%M")))
+    for repo, r in d["repos"].items():
+        print("  %-9s %s  %s" % (clean(r["state"], 20), clean(repo, 80), clean(r["detail"])))
+
+
+def main():
+    p = argparse.ArgumentParser(prog="bot update", description="Keep this machine's repositories current.")
+    p.add_argument("command", nargs="?", choices=("status", "problems", "timer"),
+                   help="status: every machine. problems: only what needs someone. timer: set up the hourly run")
+    a = p.parse_args()
+    if a.command == "timer":
+        return timer()
+    if a.command == "status":
+        for d in everyone().values():
+            show(d)
+        return 0
+    if a.command == "problems":
+        for _, line in problems():
+            print(line)
+        return 0
+    os.makedirs(STATE, exist_ok=True)
+    with open(os.path.join(STATE, "lock"), "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            print("bot update: already running")
+            return 0
+        mine = check()
+        publish(mine)
+        notify()
+    show(mine)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

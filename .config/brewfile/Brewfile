@@ -3,6 +3,7 @@ brew 'fzf'
 brew 'gh'
 brew 'git'
 brew 'jq'
+brew 'lolcat' # colours the banner
 brew 'starship'
 brew 'zsh-autosuggestions'
 brew 'tlrc'

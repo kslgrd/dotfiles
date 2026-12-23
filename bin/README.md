@@ -12,6 +12,7 @@ here rather than in `AGENTS.md` or a skill.
 | `bot-agent` | no | `bot` with no command — start this machine's agent, in the sandbox on a Mac. |
 | `bot-docs` | no | `bot docs` — find documents that do not match the repository. |
 | `bot-job` | no | `bot job` — hand jobs to specialists and hear back from them. |
+| `bot-update` | no | `bot update` — keep this machine's repositories current, and say when it cannot. |
 | `bot-vault` | no | `bot vault` — check, prune and repair an Obsidian vault. |
 | `bot-work` | no | `bot work` — list the work items in a vault. |
 
@@ -216,6 +217,41 @@ Another forge gets no pull request messages.
 Test it with `python3 tests/test_bot_job.py`. The tests use stand-ins for Rex, `gh` and `az`. Test
 `bot docs` with `python3 tests/test_bot_docs.py`.
 
+### `bot update`
+
+Keeps this machine's repositories current: these dotfiles, and the machine's fleet repository when
+`BOT_FLEET` names one. `install.sh` sets up an hourly timer, launchd on a Mac and systemd on Linux.
+Without either, as in some WSL installs, run it by hand.
+
+| Command | Does |
+|---|---|
+| `bot update` | Updates each repository now |
+| `bot update status` | Shows every machine's last report |
+| `bot update problems` | Shows only what someone must act on. `bot` and `bot work` print the same lines |
+| `bot update timer` | Sets up the hourly run |
+
+For each repository it fetches, fast-forwards `main` and runs `install.sh`. It never merges, commits or
+discards. What it does when it cannot:
+
+| State | Cause | What it does | A problem |
+|---|---|---|---|
+| `offline` | the fetch failed: no network, or no sign-in | tries again next hour | after a day |
+| `edited`, `unpushed`, `branch` | someone's work is in the checkout | leaves the repository alone | after a day |
+| `waiting` | a step needs a person, such as a Nix switch | repeats the message | after a day |
+| `broken` | the new version failed to install, or `bot help` fails with it | goes back to the last version, and waits for a newer commit | at once |
+| `missing` | the folder is not a Git repository | nothing | at once |
+
+**Who hears of it.** Each machine writes one note, `_data/updates/MACHINE.md` in the vault
+`BOT_WORK_VAULT`, when something changes and twice a day as a sign of life. So every machine knows
+about every other. A machine that is silent for 3 days is a problem too. Each Mac shows one
+notification for each new problem, on any machine. Delete the note of a machine that is retired.
+
+**Who fixes it.** No agent starts by itself. An agent that sees a problem line finds out why it is
+there. For a local edit, it moves the edit to where it belongs: here, or the fleet repository.
+
+An `install.sh` that needs a person writes one line to a file in `~/.local/state/bot/update/waiting/`,
+and the step removes that file.
+
 ### `bot vault <command> [PATH]`
 
 `PATH` defaults to the current directory. Exits non-zero when a check fails, so it works in a
@@ -251,6 +287,8 @@ shell variables. It is not in Git, because it says where this machine keeps thin
 | `BOT_HARNESS` | `claude` | the harness `bot` starts |
 | `BOT_SANDBOX` | on for macOS, off elsewhere | `1` or `0`. See `bot` |
 | `BOT_REX_CHECK` | `1` | `0` skips the check that Rex works in the sandbox. See `bot` |
+| `BOT_FLEET` | none | the checkout of this machine's fleet repository. See `bot update` |
+| `BOT_NOTIFY` | `1` | `0` stops `bot update`'s notifications on a Mac |
 | `BOT_MACHINE` | the hostname | this machine's name, as its note in the vault gives it. A job records it |
 
 The same folder holds this machine's part of the instructions, `AGENTS.md`. See `bot agents`.
