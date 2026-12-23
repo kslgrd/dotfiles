@@ -62,6 +62,22 @@ The judge reviews one plan, pull request, ready check or rework round, as Keith 
 
 Every review ends with a verdict (approve, revise or ask Keith), questions for Keith that each have a recommended default, and a human-eyes list of new names and placements. The judge writes it under `## Notes` in the work item, then reports `done`. [`.agents/skills/judge/SKILL.md`](../.agents/skills/judge/SKILL.md) holds the method.
 
+## Project commands
+
+`bot run` runs a project's own commands, from its `justfile`. [`bin/README.md`](../bin/README.md) says where it looks for one. A specialist and Keith then run the same names in every project.
+
+Some names carry a meaning, as `test` and `start` do in npm. Every other name is free.
+
+| Name | Means |
+|---|---|
+| `check` | lint, build and test: the gate before review |
+| `fmt` | format the code |
+| `up`, `down` | run this worktree's app, stop it |
+| `open` | show this worktree's app in Keith's browser |
+| `setup` | prepare a new worktree |
+
+A specialist runs `bot run fmt` and `bot run check` before `bot job report review`, when the project has them.
+
 ## Use it
 
 Run `install.sh` once. Open Claude Code in the project, in Rex. Say "Coordinate these for me", and give the jobs. `bot job status` shows everything on one screen.
