@@ -14,6 +14,7 @@ here rather than in `AGENTS.md` or a skill.
 | `bot-job` | no | `bot job` — hand jobs to specialists and hear back from them. |
 | `bot-update` | no | `bot update` — keep this machine's repositories current, and say when it cannot. |
 | `bot-vault` | no | `bot vault` — check, prune and repair an Obsidian vault. |
+| `bot-run` | no | `bot run` — run a project's own commands. |
 | `bot-work` | no | `bot work` — list the work items in a vault. |
 
 `install.sh` links **only `bot`** into `~/.local/bin`. Helpers sit beside it and `bot` finds
@@ -111,6 +112,27 @@ vault with its note count. A vault is any folder holding `.obsidian/`, directly 
 deduplicates.
 
 Written because an agent on a fresh host should check what exists rather than assume it.
+
+### `bot run [NAME [ARGS...]]`
+
+Runs a project's own commands from a `justfile`, so every project looks the same to an agent.
+[`docs/jobs.md`](../docs/jobs.md) lists the names that carry a meaning.
+
+| Command | Does |
+|---|---|
+| `bot run` | Lists the project's commands and their descriptions, as `just --list` does |
+| `bot run NAME [ARGS...]` | Runs the recipe `NAME` in the root of the current Git worktree |
+
+`bot run` looks for the justfile in this order, and stops at the first match:
+
+1. `justfile` or `.justfile` at the worktree root.
+2. A folder in `~/.config/bot/projects/` whose `origin` file holds a pattern that matches
+   `git remote get-url origin`. The folder holds the justfile, named `justfile` or `.justfile`. The `origin` file has one shell-style pattern per line. A line that starts with `#` is a comment.
+3. Otherwise it says that the project has no commands, and how to add some.
+
+It runs `just --justfile FILE --working-directory WORKTREE`, so a justfile outside the repository
+runs against the right worktree. Without `just` installed, it stops and says how to install it.
+`BOT_CONFIG` replaces `~/.config/bot`. It exits non-zero outside a Git worktree.
 
 ### `bot work [PATH]`
 

@@ -13,7 +13,7 @@ Make one change to the code, and prove that it works.
 3. Use the helpers and patterns the project already has. Add no option, layer or dependency
    that the task does not need.
 4. Add or change a test when the project has tests.
-5. Run the project's checks. Report what you ran and what it said.
+5. Run the project's checks. Report what you ran and what it said. When the project has them, run `bot run fmt` and `bot run check` before you report `review`.
 6. Read your own diff. Remove what does not belong to the task.
 7. Commit. Then run `bot job pr --target BRANCH`. The project's documents name the branch. It
    pushes and opens a draft pull request. Report `review` with its URL.
