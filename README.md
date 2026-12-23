@@ -36,7 +36,7 @@ In VS Code settings: `"dotfiles.repository": "kslgrd/dotfiles"`. Containers clon
 | Skill | Purpose |
 | --- | --- |
 | `coordinator` | Hand jobs to specialists, watch them, and bring Keith what needs him |
-| `developer`, `researcher`, `prototyper` | The specialists. Each does one type of job |
+| `developer`, `researcher`, `prototyper`, `judge` | The specialists. Each does one type of job |
 | `archivist` | Tend a vault of notes. Audit documents against what exists |
 | `apply-pattern`, `document-pattern`, `extract-pattern` | Move a code pattern between projects |
 
