@@ -53,5 +53,6 @@ if [[ -o interactive ]]; then
   else
     print -r -- "${HOST%%.*}" | _show
   fi
+  print   # a resize redraws the prompt and can clear the line above it. Let it clear this one
   unfunction _show
 fi

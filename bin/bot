@@ -44,6 +44,8 @@ bot - agent CLI
                            Fallback for a machine without Rex.
   bot docs check [PATH]    find documents that do not match a repository
   bot job <command>        hand a job to a specialist in its own Rex tab
+  bot update [status]      update this machine's repositories. A timer runs it
+                           every hour. status shows every machine
   bot vault <command>      check, prune and repair an Obsidian vault
   bot where                show this machine, its tools and vaults
   bot work [PATH]          list work items: active, ready, waiting
@@ -200,12 +202,23 @@ agents_stale() {
   [[ -f "$LOCAL_PART" && "$LOCAL_PART" -nt "$BUILT" ]]
 }
 
+# Say what stops a machine from updating, where Keith and the agent both look: before the agent
+# starts, and above the list of work.
+update_problems() {
+  local out
+  out="$("$HERE/bot-update" problems 2>/dev/null)" || return 0
+  [[ -z "$out" ]] || printf '%s\n' "$out" | sed 's/^/bot: update problem: /' >&2
+}
+
 main() {
   if agents_stale && cmd_agents >/dev/null; then
     echo "bot: rebuilt $BUILT. A session that started earlier still has the old instructions." >&2
   fi
   # No command, or only options: start this machine's agent.
-  if [[ $# -eq 0 || "$1" == -* && "$1" != "-h" && "$1" != "--help" ]]; then exec "$HERE/bot-agent" "$@"; fi
+  if [[ $# -eq 0 || "$1" == -* && "$1" != "-h" && "$1" != "--help" ]]; then
+    update_problems
+    exec "$HERE/bot-agent" "$@"
+  fi
   local sub="$1"; shift
   case "$sub" in
     agents)         cmd_agents "$@" ;;
@@ -213,8 +226,9 @@ main() {
     docs)           exec "$HERE/bot-docs" "$@" ;;
     job)            exec "$HERE/bot-job" "$@" ;;
     vault)          exec "$HERE/bot-vault" "$@" ;;
+    update)         exec "$HERE/bot-update" "$@" ;;
     where)          cmd_where "$@" ;;
-    work)           exec "$HERE/bot-work" "$@" ;;
+    work)           update_problems; exec "$HERE/bot-work" "$@" ;;
     help|-h|--help) usage ;;
     *)              echo "bot: unknown command '$sub'" >&2; echo >&2; usage >&2; return 2 ;;
   esac

@@ -45,4 +45,8 @@ for skill in "$D"/.agents/skills/*/; do
   link "${skill%/}" "$HOME/.claude/skills/$name"
 done
 
+# Keep this machine current: `bot update`, every hour. Only on a machine that is set up for bot, so
+# never in a Dev Container. A failure here must not undo an update that worked.
+if [[ -f $HOME/.config/bot/env ]]; then "$D/bin/bot" update timer || true; fi
+
 exit 0
