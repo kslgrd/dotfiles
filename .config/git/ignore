@@ -9,3 +9,6 @@
 # Editors
 .idea/
 .vscode/
+
+# Claude Code scratch files
+**/.claude/.cc-writes/
