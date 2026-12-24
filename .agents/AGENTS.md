@@ -16,8 +16,10 @@ This machine's part says how to list the work.
 3. Before you propose a design, read the settled answers on each topic you touch. This
    machine's part says where they are.
 4. Do not propose an option a settled answer rules out.
-5. Claim, work and close the item as its records say.
-6. Put new work in a new item. Do not keep it only in your context.
+5. For a new system or a change with several parts, use the `system-design` skill. Build nothing
+   until Keith confirms the design.
+6. Claim, work and close the item as its records say.
+7. Put new work in a new item. Do not keep it only in your context.
 
 A question Keith has already settled stays settled. Re-opening one wastes his time. If you
 think a settled answer is wrong, say which answer and why, in one sentence, and let him decide.
