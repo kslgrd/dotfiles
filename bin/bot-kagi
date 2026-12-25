@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""kagi - search the web with Kagi, and save pages as source notes.
+
+Usage:
+  kagi search QUERY [--limit N] [--json]
+  kagi fetch URL DIR [--session NAME]
+
+bin/README.md documents both commands, the source note and where the key comes from.
+
+Portable by design: Python 3.9+, standard library only.
+"""
+import argparse
+import datetime
+import hashlib
+import html
+import json
+import os
+import re
+import stat
+import sys
+import urllib.error
+import urllib.request
+
+API = os.environ.get("KAGI_API_URL", "https://kagi.com/api/v1").rstrip("/")
+KEY_FILE = os.path.expanduser("~/.config/kagi/key")
+TIMEOUT = 60
+BAD_NAME = re.compile(r'[\\/:*?"<>|#^\[\]\x00-\x1f]+')
+
+
+def fail(text):
+    print("bot kagi: " + text, file=sys.stderr)
+    sys.exit(1)
+
+
+def key():
+    k = os.environ.get("KAGI_API_KEY", "").strip()
+    if k:
+        return k
+    if not os.path.isfile(KEY_FILE):
+        fail("no key. Put your Kagi API key in %s, mode 600, or set KAGI_API_KEY. "
+             "Make one at https://kagi.com/api/keys" % KEY_FILE)
+    if os.stat(KEY_FILE).st_mode & (stat.S_IRWXG | stat.S_IRWXO):
+        print("bot kagi: warning: others can read %s. Run: chmod 600 %s" % (KEY_FILE, KEY_FILE),
+              file=sys.stderr)
+    with open(KEY_FILE) as f:
+        k = f.read().strip()
+    if not k:
+        fail("%s is empty" % KEY_FILE)
+    return k
+
+
+def kagi_errors(body):
+    """Kagi's error messages from a response body, as one line."""
+    try:
+        doc = json.loads(body)
+    except ValueError:
+        return body.strip()[:300] or "no message"
+    items = (doc.get("error") or doc.get("errors") or []) if isinstance(doc, dict) else []
+    parts = []
+    for e in items if isinstance(items, list) else []:
+        if isinstance(e, dict):
+            parts.append(": ".join(x for x in (e.get("code"), e.get("message")) if x))
+    return "; ".join(p for p in parts if p) or body.strip()[:300] or "no message"
+
+
+def post(path, payload):
+    req = urllib.request.Request(
+        API + path, data=json.dumps(payload).encode(), method="POST",
+        headers={"Authorization": "Bearer " + key(), "Content-Type": "application/json",
+                 "Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            body = r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        fail("Kagi answered %d: %s" % (e.code, kagi_errors(e.read().decode("utf-8", "replace"))))
+    except (urllib.error.URLError, OSError) as e:
+        fail("cannot reach Kagi at %s: %s" % (API, getattr(e, "reason", e)))
+    try:
+        return json.loads(body)
+    except ValueError:
+        fail("Kagi sent something that is not JSON: %s" % body[:200])
+
+
+def one_line(text, width=300):
+    text = html.unescape(re.sub(r"<[^>]+>", "", text or ""))
+    text = " ".join(text.split())
+    return text if len(text) <= width else text[:width - 1] + "…"
+
+
+def search(args):
+    doc = post("/search", {"query": args.query})
+    results = (doc.get("data") or {}).get("search") or []
+    results = results[:args.limit]
+    if args.json:
+        print(json.dumps(results, indent=2, ensure_ascii=False))
+        return
+    if not results:
+        print("No results.")
+        return
+    for i, r in enumerate(results, 1):
+        date = (r.get("time") or "")[:10]
+        print("%d. %s" % (i, one_line(r.get("title")) or "(no title)"))
+        print("   " + r.get("url", ""))
+        if date:
+            print("   " + date)
+        snippet = one_line(r.get("snippet"))
+        if snippet:
+            print("   " + snippet)
+        print()
+
+
+def url_hash(url):
+    return hashlib.sha256(url.encode()).hexdigest()[:8]
+
+
+def existing(folder, h):
+    suffix = " %s.md" % h
+    if os.path.isdir(folder):
+        for name in sorted(os.listdir(folder)):
+            if name.endswith(suffix) or name == h + ".md":
+                return os.path.join(folder, name)
+    return None
+
+
+def title_of(markdown, url):
+    for line in markdown.splitlines():
+        m = re.match(r"\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$", line)
+        if m:
+            return m.group(1)
+    return re.sub(r"^https?://", "", url).rstrip("/")
+
+
+def file_name(title, h):
+    name = BAD_NAME.sub(" ", title)
+    name = " ".join(name.split()).strip(" .")[:80].strip(" .")
+    return ("%s %s.md" % (name, h)) if name else h + ".md"
+
+
+def yaml_str(text):
+    return json.dumps(text, ensure_ascii=False)
+
+
+def outline(path):
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    print(path)
+    print("%d lines" % len(lines))
+    fence = False
+    for n, line in enumerate(lines, 1):
+        if line.lstrip().startswith(("```", "~~~")):
+            fence = not fence
+        elif not fence and re.match(r"\s{0,3}#{1,6}\s", line):
+            print("%6d  %s" % (n, one_line(line.strip(), 120)))
+
+
+def fetch(args):
+    url = args.url
+    if not re.match(r"https?://", url):
+        fail("not a URL: %s" % url)
+    h = url_hash(url)
+    found = existing(args.dir, h)
+    if found:
+        print("Already saved.")
+        outline(found)
+        return
+    doc = post("/extract", {"pages": [{"url": url}]})
+    pages = doc.get("data") or []
+    page = pages[0] if pages and isinstance(pages[0], dict) else {}
+    markdown = page.get("markdown")
+    if not markdown:
+        why = page.get("error") or (kagi_errors(json.dumps(doc)) if doc.get("errors") else None)
+        fail("Kagi could not read %s: %s" % (url, why or "no text came back"))
+    title = title_of(markdown, url)
+    os.makedirs(args.dir, exist_ok=True)
+    path = os.path.join(args.dir, file_name(title, h))
+    head = ["---", "type: source", "url: " + yaml_str(url), "title: " + yaml_str(title),
+            "read: " + datetime.date.today().isoformat()]
+    if args.session:
+        head.append("session: " + yaml_str(args.session))
+    head.append("---")
+    text = "\n".join(head) + "\n\n" + markdown.rstrip() + "\n"
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644)
+    except FileExistsError:
+        print("Already saved.")
+        outline(path)
+        return
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    outline(path)
+
+
+def main():
+    p = argparse.ArgumentParser(prog="bot kagi", description="Search the web with Kagi, and save pages as source notes.")
+    sub = p.add_subparsers(dest="cmd", metavar="search|fetch")
+    s = sub.add_parser("search", help="print web results")
+    s.add_argument("query", nargs="+")
+    s.add_argument("--limit", type=int, default=10)
+    s.add_argument("--json", action="store_true")
+    f = sub.add_parser("fetch", help="save a page as a source note")
+    f.add_argument("url")
+    f.add_argument("dir")
+    f.add_argument("--session")
+    args = p.parse_args()
+    if args.cmd == "search":
+        args.query = " ".join(args.query)
+        if args.limit < 1:
+            fail("--limit must be 1 or more")
+        search(args)
+    elif args.cmd == "fetch":
+        fetch(args)
+    else:
+        p.print_help()
+        sys.exit(2)
+
+
+if __name__ == "__main__":
+    main()
