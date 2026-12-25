@@ -3,7 +3,7 @@
 
 Usage:
   kagi search QUERY [--limit N] [--json]
-  kagi fetch URL DIR [--session NAME]
+  kagi fetch URL DIR [--title TITLE] [--session NAME]
 
 bin/README.md documents both commands, the source note and where the key comes from.
 
@@ -18,6 +18,7 @@ import os
 import re
 import stat
 import sys
+import textwrap
 import urllib.error
 import urllib.request
 
@@ -123,11 +124,71 @@ def existing(folder, h):
 
 
 def title_of(markdown, url):
-    for line in markdown.splitlines():
-        m = re.match(r"\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$", line)
-        if m:
-            return m.group(1)
+    """The first level 1 heading, else the first level 2 heading, else the URL.
+
+    A lower heading is often a section or an FAQ entry, not the page's title.
+    """
+    for level in (1, 2):
+        pattern = re.compile(r"\s{0,3}#{%d}\s+(.+?)\s*#*\s*$" % level)
+        for line in markdown.splitlines():
+            m = pattern.match(line)
+            if m:
+                return m.group(1)
     return re.sub(r"^https?://", "", url).rstrip("/")
+
+
+WIDTH = 100
+LIST_ITEM = re.compile(r"(\s*(?:[-*+]|\d+[.)])\s+)")
+
+
+def is_json_line(line):
+    text = line.strip()
+    if len(text) < 200 or text[0] not in "{[":
+        return False
+    # Markdown conversion escapes characters such as _ [ ], which breaks the JSON.
+    for candidate in (text, re.sub(r"\\([\\`*_{}\[\]()#+\-.!|])", r"\1", text)):
+        try:
+            json.loads(candidate)
+            return True
+        except ValueError:
+            pass
+    return False
+
+
+def clean(markdown):
+    """Wrap prose at WIDTH characters and leave out long JSON-only lines.
+
+    Code blocks, tables, headings and HTML lines stay as they are, so a line range quotes a
+    small passage and nothing that Markdown depends on changes.
+    """
+    out = []
+    fence = False
+    for line in markdown.splitlines():
+        stripped = line.lstrip()
+        if stripped.startswith(("```", "~~~")):
+            fence = not fence
+            out.append(line)
+            continue
+        if fence:
+            out.append(line)
+            continue
+        if is_json_line(line):
+            continue
+        if (len(line) <= WIDTH or stripped.startswith(("#", "|", "<"))
+                or line.startswith(("    ", "\t"))):
+            out.append(line)
+            continue
+        quote = re.match(r"(\s*(?:>\s?)+)", line)
+        if quote:
+            first = rest = quote.group(1)
+        else:
+            item = LIST_ITEM.match(line)
+            first = item.group(1) if item else re.match(r"\s*", line).group(0)
+            rest = " " * len(first)
+        body = line[len(first):]
+        out.extend(textwrap.wrap(body, width=WIDTH, initial_indent=first, subsequent_indent=rest,
+                                 break_long_words=False, break_on_hyphens=False) or [line])
+    return "\n".join(out)
 
 
 def file_name(title, h):
@@ -170,7 +231,8 @@ def fetch(args):
     if not markdown:
         why = page.get("error") or (kagi_errors(json.dumps(doc)) if doc.get("errors") else None)
         fail("Kagi could not read %s: %s" % (url, why or "no text came back"))
-    title = title_of(markdown, url)
+    markdown = clean(markdown)
+    title = args.title or title_of(markdown, url)
     os.makedirs(args.dir, exist_ok=True)
     path = os.path.join(args.dir, file_name(title, h))
     head = ["---", "type: source", "url: " + yaml_str(url), "title: " + yaml_str(title),
@@ -201,6 +263,7 @@ def main():
     f.add_argument("url")
     f.add_argument("dir")
     f.add_argument("--session")
+    f.add_argument("--title")
     args = p.parse_args()
     if args.cmd == "search":
         args.query = " ".join(args.query)
