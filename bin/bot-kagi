@@ -12,6 +12,7 @@ Portable by design: Python 3.9+, standard library only.
 import argparse
 import datetime
 import hashlib
+import html
 import json
 import os
 import re
@@ -81,7 +82,8 @@ def post(path, payload):
 
 
 def one_line(text, width=300):
-    text = " ".join((text or "").split())
+    text = html.unescape(re.sub(r"<[^>]+>", "", text or ""))
+    text = " ".join(text.split())
     return text if len(text) <= width else text[:width - 1] + "…"
 
 

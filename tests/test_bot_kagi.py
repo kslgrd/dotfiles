@@ -81,7 +81,7 @@ class KagiTest(unittest.TestCase):
         FakeKagi.replies["/api/v1/search"] = (200, {"meta": {}, "data": {"search": [
             {"url": "https://a.example/x", "title": "First", "snippet": "One  two\nthree",
              "time": "2026-11-29T03:54:26Z"},
-            {"url": "https://b.example/y", "title": "Second"},
+            {"url": "https://b.example/y", "title": "Second", "snippet": "<strong>Bold</strong> &quot;quoted&quot;"},
             {"url": "https://c.example/z", "title": "Third"}]}})
         r = self.run_kagi("search", "partitioned", "index", "--limit", "2")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -90,6 +90,7 @@ class KagiTest(unittest.TestCase):
         self.assertEqual(body, {"query": "partitioned index"})
         self.assertIn("1. First\n   https://a.example/x\n   2026-11-29\n   One two three", r.stdout)
         self.assertIn("2. Second", r.stdout)
+        self.assertIn('   Bold "quoted"', r.stdout)
         self.assertNotIn("Third", r.stdout)
 
     def test_env_key_wins_and_json_output(self):
