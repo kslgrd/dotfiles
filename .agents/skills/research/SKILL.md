@@ -17,7 +17,8 @@ Answer a question from the web. Cite each claim. Keep the research, so a later s
 1. Restate the question in one sentence. If it can mean two things, ask Keith.
 2. Choose the vault. A question that names a client goes to the work vault. On a machine without the work vault, ask Keith. Every other question goes to the research vault.
 3. Search the vault's `Research/` folder for an earlier answer. If one answers the question and its sources are current, report it and stop. Otherwise build on it.
-4. Make the folder `Research/<YYYY-MM-DD> <question>/`. Shorten the question to 6 words or fewer. Leave out the characters `/ \ : * ? " < > | # ^ [ ]`.
+4. Shorten the question to a name of 6 words or fewer. Leave out the characters `/ \ : * ? " < > | # ^ [ ]`. Make the folder `Research/<name>/`.
+5. Name every note after the question: `<name>.md` for the answer and `<name> scratchpad.md` for the scratchpad. A generic name such as `Answer.md` breaks search and wiki links.
 
 ## Modes
 
@@ -31,7 +32,7 @@ Answer a question from the web. Cite each claim. Keep the research, so a later s
 
 ## Method
 
-1. Write `Scratchpad.md`: the question, the sub-questions a full answer needs, and the budget.
+1. Write `<name> scratchpad.md`: the question, the sub-questions a full answer needs, and the budget.
 2. Search with `bot kagi search "QUERY"`. Run up to 3 queries in one step. Name documents, versions and organizations in a query.
 3. Choose primary sources: official documents, source code, statutes, papers. Use a secondary source only to find a primary one.
 4. Save each page worth reading with `bot kagi fetch URL "<vault>/Research/Sources" --session NAME`. Give the session note's name, when there is one.
@@ -39,7 +40,7 @@ Answer a question from the web. Cite each claim. Keep the research, so a later s
 6. After each step, add to the scratchpad the queries you ran, what you know with its source, and each gap that is still open.
 7. While a gap is named and budget is left, search for that gap. Otherwise stop.
 8. Look for evidence against your answer before you write it.
-9. Write `Answer.md`.
+9. Write the answer note, `<name>.md`.
 
 ## Rules
 
@@ -49,11 +50,11 @@ Answer a question from the web. Cite each claim. Keep the research, so a later s
 - When a page cannot be fetched, write it in the scratchpad and find another source.
 - Never edit a source note. `bot kagi fetch` reuses the note that is already saved.
 
-## Answer.md
+## The answer note
 
-Properties: `type: research`, `question`, `mode`, `asked` (the date), `session`, and `sources` as a list of links to the source notes.
+Properties: `type: research`, `question` (in full), `mode`, `asked` (the date), `session`, and `sources` as a list of links to the source notes.
 
-1. `# <question>`
+1. `# <question>`, in full.
 2. The answer, in one paragraph that a reader can act on.
 3. `## Findings`. Each claim, a link to its source note, then the quoted passage.
 4. `## Not confirmed`. What you could not confirm, and why. Say if the budget ran out.
@@ -61,8 +62,8 @@ Properties: `type: research`, `question`, `mode`, `asked` (the date), `session`,
 
 Link a source note by its file name, without `.md`.
 
-`Scratchpad.md` has the property `type: scratchpad`.
+The scratchpad has the property `type: scratchpad`.
 
 ## Report
 
-Give the answer paragraph and the path of `Answer.md`. Say whether you stopped because no gap was left or because the budget ran out.
+Give the answer paragraph and the path of the answer note. Say whether you stopped because no gap was left or because the budget ran out.
