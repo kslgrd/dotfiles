@@ -57,7 +57,7 @@ class KagiTest(unittest.TestCase):
 
     def put_key(self, text="secret-key\n", mode=0o600):
         path = os.path.join(self.home, ".config", "kagi", "key")
-        os.makedirs(os.path.dirname(path))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
             f.write(text)
         os.chmod(path, mode)
@@ -164,6 +164,62 @@ class KagiTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         (name,) = os.listdir(self.dir)
         self.assertRegex(name, r"^a\.example some page [0-9a-f]{8}\.md$")
+
+    def fetch_note(self, markdown, *extra, url="https://a.example/doc"):
+        self.put_key()
+        FakeKagi.replies["/api/v1/extract"] = (200, {"data": [{"url": url, "markdown": markdown}]})
+        r = self.run_kagi("fetch", url, self.dir, *extra)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        (name,) = os.listdir(self.dir)
+        with open(os.path.join(self.dir, name)) as f:
+            return name, f.read()
+
+    def test_title_option_wins(self):
+        name, text = self.fetch_note("# Page heading\n", "--title", "Run DeepSeek on US servers")
+        self.assertRegex(name, r"^Run DeepSeek on US servers [0-9a-f]{8}\.md$")
+        self.assertIn('title: "Run DeepSeek on US servers"', text)
+
+    def test_title_skips_lower_headings(self):
+        name, _ = self.fetch_note("###\n\n### Is it US hosted?\n\n## Real section\n")
+        self.assertRegex(name, r"^Real section [0-9a-f]{8}\.md$")
+        shutil.rmtree(self.dir)
+        name, _ = self.fetch_note("### Only an FAQ entry\n", url="https://a.example/blog/post")
+        self.assertRegex(name, r"^a\.example blog post [0-9a-f]{8}\.md$")
+
+    def test_long_json_line_is_left_out(self):
+        blob = json.dumps({"page": {"path": "x" * 300}})
+        short = '{"a": 1}'
+        _, text = self.fetch_note("# T\n\nText.\n\n%s\n%s\n" % (blob, short))
+        self.assertNotIn(blob, text)
+        self.assertIn(short, text)
+        self.assertIn("Text.", text)
+
+    def test_long_json_line_with_markdown_escapes_is_left_out(self):
+        escaped = r'{"page":{"buildId":"dpl\_E38Z","dynamics":\[\],"title":"%s"}}' % ("x" * 300)
+        _, text = self.fetch_note("# T\n\nText.\n\n%s\n" % escaped)
+        self.assertNotIn("dpl", text)
+        self.assertIn("Text.", text)
+
+    def test_prose_wraps_and_markdown_structure_stays(self):
+        para = " ".join(["word"] * 60)
+        item = "- " + " ".join(["item"] * 40)
+        quote = "> " + " ".join(["said"] * 40)
+        url = "https://example.com/" + "p" * 150
+        code = "```\n" + "x = " + "1 + " * 40 + "1\n```"
+        table = "| a | " + "b" * 150 + " |"
+        _, text = self.fetch_note("# T\n\n%s\n\n%s\n\n%s\n\nSee %s now.\n\n%s\n\n%s\n"
+                                  % (para, item, quote, url, code, table))
+        body = text.split("---\n\n", 1)[1]
+        lines = body.splitlines()
+        for line in lines:
+            if not (line.startswith(("|", "x = ")) or url in line):
+                self.assertLessEqual(len(line), 100, line)
+        self.assertEqual(" ".join(l for l in lines if l.startswith("word")), para)
+        self.assertTrue(any(l.startswith("  item") for l in lines))
+        self.assertTrue(all(l.startswith("> ") for l in lines if "said" in l))
+        self.assertTrue(any(url in l for l in lines))
+        self.assertIn(code, body)
+        self.assertIn(table, body)
 
 
 if __name__ == "__main__":
