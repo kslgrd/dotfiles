@@ -144,11 +144,17 @@ a page goes to a file and stays out of the model's context until the agent reads
 | Command | Does |
 |---|---|
 | `bot kagi search QUERY` | Prints the web results, numbered: title, URL, date and snippet. `--limit N` keeps the first N, 10 by default. `--json` prints Kagi's results as JSON |
-| `bot kagi fetch URL DIR` | Saves the page as a source note in `DIR` and prints its path, its line count and an outline of its headings with line numbers |
+| `bot kagi fetch URL DIR` | Saves the page as a source note in `DIR` and prints its path, its line count and an outline of its headings with line numbers. `--title TITLE` names the note, for example with the title from `bot kagi search`. `--session NAME` records the session |
 
 A source note is named after the page's title, then the first 8 characters of the SHA-256 of the
-URL, such as `Partitioned tables 3f9a1c2e.md`. Its properties are `type: source`, `url`, `title`,
-`read` (the date), and `session` when `--session NAME` is given. The page follows as Markdown.
+URL, such as `Partitioned tables 3f9a1c2e.md`. The title is `--title`, or else the page's first
+level 1 heading, or else its first level 2 heading, or else the URL. Its properties are
+`type: source`, `url`, `title`, `read` (the date), and `session` when `--session NAME` is given.
+
+The page follows as Markdown, cleaned so that a line range quotes a small passage:
+
+- Prose is wrapped at 100 characters. Code blocks, tables, headings and HTML lines stay as they are.
+- A long line that is only JSON, such as page metadata from the site, is left out.
 
 `bot kagi fetch` never overwrites a note. When `DIR` already holds the note for that URL, it
 prints that note and does not fetch the page again, so a source is paid for once.

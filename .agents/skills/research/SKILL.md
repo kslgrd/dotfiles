@@ -35,7 +35,7 @@ Answer a question from the web. Cite each claim. Keep the research, so a later s
 1. Write `<name> scratchpad.md`: the question, the sub-questions a full answer needs, and the budget.
 2. Search with `bot kagi search "QUERY"`. Run up to 3 queries in one step. Name documents, versions and organizations in a query.
 3. Choose primary sources: official documents, source code, statutes, papers. Use a secondary source only to find a primary one.
-4. Save each page worth reading with `bot kagi fetch URL "<vault>/Research/Sources" --session NAME`. Give the session note's name, when there is one.
+4. Save each page worth reading with `bot kagi fetch URL "<vault>/Research/Sources" --title TITLE --session NAME`. Give the title from the search result, and the session note's name when there is one.
 5. Do not read a whole page. Read the outline that `bot kagi fetch` prints. Then read only the lines you need, by line range or by text search.
 6. After each step, add to the scratchpad the queries you ran, what you know with its source, and each gap that is still open.
 7. While a gap is named and budget is left, search for that gap. Otherwise stop.
