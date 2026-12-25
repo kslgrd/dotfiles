@@ -15,6 +15,7 @@ here rather than in `AGENTS.md` or a skill.
 | `bot-update` | no | `bot update` — keep this machine's repositories current, and say when it cannot. |
 | `bot-vault` | no | `bot vault` — check, prune and repair an Obsidian vault. |
 | `bot-run` | no | `bot run` — run a project's own commands. |
+| `bot-kagi` | no | `bot kagi` — search the web with Kagi, and save pages as source notes. |
 | `bot-work` | no | `bot work` — list the work items in a vault. |
 
 `install.sh` links **only `bot`** into `~/.local/bin`. Helpers sit beside it and `bot` finds
@@ -133,6 +134,31 @@ Runs a project's own commands from a `justfile`, so every project looks the same
 It runs `just --justfile FILE --working-directory WORKTREE`, so a justfile outside the repository
 runs against the right worktree. Without `just` installed, it stops and says how to install it.
 `BOT_CONFIG` replaces `~/.config/bot`. It exits non-zero outside a Git worktree.
+
+### `bot kagi search QUERY` and `bot kagi fetch URL DIR`
+
+Searches the web with the [Kagi Search API](https://redocly-api-docs.kagi.com/api/docs/openapi/), and
+saves pages for research. The `research` skill uses it. It is a command and not an MCP server, so
+a page goes to a file and stays out of the model's context until the agent reads the lines it needs.
+
+| Command | Does |
+|---|---|
+| `bot kagi search QUERY` | Prints the web results, numbered: title, URL, date and snippet. `--limit N` keeps the first N, 10 by default. `--json` prints Kagi's results as JSON |
+| `bot kagi fetch URL DIR` | Saves the page as a source note in `DIR` and prints its path, its line count and an outline of its headings with line numbers |
+
+A source note is named after the page's title, then the first 8 characters of the SHA-256 of the
+URL, such as `Partitioned tables 3f9a1c2e.md`. Its properties are `type: source`, `url`, `title`,
+`read` (the date), and `session` when `--session NAME` is given. The page follows as Markdown.
+
+`bot kagi fetch` never overwrites a note. When `DIR` already holds the note for that URL, it
+prints that note and does not fetch the page again, so a source is paid for once.
+
+The key comes from `KAGI_API_KEY`, or else from `~/.config/kagi/key`. Keep the file out of Git and
+the vault, with mode 600. `bot kagi` warns when others can read it. With no key, or when Kagi
+answers with an error, it exits non-zero and prints Kagi's message. `KAGI_API_URL` replaces
+`https://kagi.com/api/v1`, for tests.
+
+Kagi charges per search and per page fetched: see [its prices](https://kagi.com/api/pricing).
 
 ### `bot work [PATH]`
 

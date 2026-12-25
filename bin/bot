@@ -49,6 +49,7 @@ bot - agent CLI
   bot vault <command>      check, prune and repair an Obsidian vault
   bot where                show this machine, its tools and vaults
   bot run [NAME [ARGS]]    list or run this project's commands (justfile)
+  bot kagi search|fetch    search the web with Kagi, save pages as notes
   bot work [PATH]          list work items: active, ready, waiting
   bot help                 this text
 
@@ -227,6 +228,7 @@ main() {
     docs)           exec "$HERE/bot-docs" "$@" ;;
     job)            exec "$HERE/bot-job" "$@" ;;
     run)            exec "$HERE/bot-run" "$@" ;;
+    kagi)           exec "$HERE/bot-kagi" "$@" ;;
     vault)          exec "$HERE/bot-vault" "$@" ;;
     update)         exec "$HERE/bot-update" "$@" ;;
     where)          cmd_where "$@" ;;
