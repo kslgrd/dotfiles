@@ -58,9 +58,10 @@ Properties: `type: research`, `question` (in full), `mode`, `asked` (the date), 
 2. The answer, in one paragraph that a reader can act on.
 3. `## Findings`. Each claim, a link to its source note, then the quoted passage.
 4. `## Not confirmed`. What you could not confirm, and why. Say if the budget ran out.
-5. `## Sources`. A link to each source note.
+5. `## Sources`. One line for each source: the publisher in bold, a link to its source note with the page's real title, the URL, and the date read. For example:
+   `- **OpenRouter**: [[Provider Logging fd58a004|Provider Logging]]. <https://openrouter.ai/docs/guides/privacy/provider-logging>. Read 2026-12-25.`
 
-Link a source note by its file name, without `.md`.
+Link a source note by its file name, without `.md`. Take the URL and the date read from the note's `url` and `read` properties.
 
 The scratchpad has the property `type: scratchpad`.
 
