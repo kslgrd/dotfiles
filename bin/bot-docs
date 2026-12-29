@@ -39,6 +39,14 @@ def read(repo, path):
 EXAMPLE = re.compile(r"\be\.g\.|\bfor example\b", re.I)
 
 
+def ignores(repo, names):
+    """The names that Git ignores. A path inside a submodule makes a batch fail, so ask one by one."""
+    r = git(repo, "check-ignore", "--stdin", input="\n".join(names) + "\n")
+    if r.returncode in (0, 1):
+        return set(r.stdout.split("\n"))
+    return {n for n in names if git(repo, "check-ignore", "-q", "--", n).returncode == 0}
+
+
 def check(repo):
     listed = git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard").stdout.split("\0")
     files = sorted({f for f in listed if f and os.path.lexists(os.path.join(repo, f))})
@@ -72,8 +80,7 @@ def check(repo):
                     maybe.append({"kind": "missing path", "file": doc, "line": n, "name": code})
 
     if maybe:  # a path that Git ignores is made by a build, so its absence says nothing
-        r = git(repo, "check-ignore", "--stdin", input="\n".join(m["name"] for m in maybe) + "\n")
-        ignored = set(r.stdout.split("\n"))
+        ignored = ignores(repo, sorted({m["name"] for m in maybe}))
         found += [m for m in maybe if m["name"] not in ignored]
 
     def named(name, outside):

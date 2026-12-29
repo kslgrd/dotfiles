@@ -66,6 +66,21 @@ class DocsTest(unittest.TestCase):
         self.put("README.md", "`bin/built`\n```\n[x](gone.md)\n```\n`[x](gone.md)`")
         self.assertEqual(self.check(), set())
 
+    def test_a_submodule_path_does_not_hide_ignored_paths(self):
+        git = lambda *a, cwd=self.repo: subprocess.run(
+            ["git", "-C", cwd, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "protocol.file.allow=always"] + list(a),
+            check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        sub = tempfile.mkdtemp(prefix="bot-docs-sub-")
+        self.addCleanup(shutil.rmtree, sub)
+        git("init", "-q", sub, cwd=sub)
+        self.put("x", "")
+        git("commit", "-q", "--allow-empty", "-m", "s", cwd=sub)
+        self.put(".gitignore", "zbuilt/out\n")
+        self.put("zbuilt/keep")
+        self.put("README.md", "`zbuilt/out` `deps/ext/docs`")
+        git("submodule", "add", "-q", sub, "deps/ext")
+        self.assertEqual(self.check(), {("missing path", "deps/ext/docs")})
+
     def test_changed_reports_the_branch_faults_only(self):
         git = lambda *a: subprocess.run(["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@t"] + list(a),
                                         check=True, stdout=subprocess.PIPE)
