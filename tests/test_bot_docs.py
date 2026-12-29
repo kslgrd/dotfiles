@@ -66,6 +66,26 @@ class DocsTest(unittest.TestCase):
         self.put("README.md", "`bin/built`\n```\n[x](gone.md)\n```\n`[x](gone.md)`")
         self.assertEqual(self.check(), set())
 
+    def test_changed_reports_the_branch_faults_only(self):
+        git = lambda *a: subprocess.run(["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@t"] + list(a),
+                                        check=True, stdout=subprocess.PIPE)
+        self.put("old.md", "[x](gone.md)")
+        self.put("target.md")
+        self.put("other.md", "[t](target.md)")
+        git("add", "-A")
+        git("commit", "-qm", "base")
+        git("branch", "-M", "main")
+        git("checkout", "-qb", "work")
+        git("mv", "target.md", "moved.md")
+        self.put("new.md", "[y](nope.md)")
+        git("add", "-A")
+        git("commit", "-qm", "work")
+        r = subprocess.run([BOT, "docs", "check", self.repo, "--changed", "main", "--json"], stdout=subprocess.PIPE,
+                           universal_newlines=True)
+        got = {(x["file"], x["name"]) for x in json.loads(r.stdout)["found"]}
+        self.assertEqual(got, {("other.md", "target.md"), ("new.md", "nope.md")})
+        self.assertEqual(r.returncode, 1)
+
     def test_this_repository(self):
         r = subprocess.run([BOT, "docs", "check", ROOT], stdout=subprocess.PIPE, universal_newlines=True)
         self.assertEqual(r.returncode, 0, r.stdout)
