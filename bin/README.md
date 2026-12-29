@@ -207,15 +207,15 @@ uses it. The `coordinator` skill says how. It needs Rex.
 
 | Command | Does |
 |---|---|
-| `start NAME --as SPECIALIST --item NOTE` | Makes a worktree on branch `job/NAME`, opens a tab, and starts the agent on the work item. `--brief FILE` replaces `--item` for a job with no work item. `--harness claude` or `copilot` picks the agent, `--model` its model. `--command` runs any other. `--branch` names the branch, for a project with its own branch rule. |
+| `start NAME --as SPECIALIST --item NOTE` | Makes a worktree on branch `job/NAME`, opens a tab, and starts the agent on the work item. `--brief FILE` replaces `--item` for a job with no work item. `--harness claude` or `copilot` picks the agent, `--model` its model. Without `--harness` the agent is the one `bot` starts on this machine: `BOT_HARNESS`, else `claude`. `--command` runs any other. `--branch` names the branch, for a project with its own branch rule. A branch that is already on the remote is refused, because another machine may have the job. `--branch B --existing` continues it instead: the worktree tracks `origin/B`, and `finish` leaves the remote branch alone. |
 | `pr [NAME] [--target BRANCH]` | Pushes the job's branch and opens a draft pull request: `gh` for GitHub, `az repos pr create` for Azure DevOps. It reads which from `origin`, an SSH host alias included. The specialist runs it when its work is committed. Refuses work that is not committed. |
 | `report STATE 'line' [--pr URL] [--docs 'line']` | The specialist says how the job stands: `working`, `blocked`, `review`, `done` or `failed`. In a worktree, `review` needs `--docs`: which document changed, or why none did. |
 | `status` | Every open job on one screen, with what its pane shows now. |
 | `show NAME` | One job, with the end of its screen. |
 | `inbox`, `handled ID` | Lists the messages nobody has handled. Marks one as handled. |
-| `follow` | Prints each message as it arrives. A coordinator listens to this. `--once` stops after the first. |
+| `follow` | Prints each message as it arrives. A coordinator listens to this. `--once` stops after it prints messages it has not printed before, so a message that is still unread, but already printed, does not make a loop restart print it again. `inbox` lists every unread message. |
 | `tell NAME 'text'` | Sends a message to a specialist. Refuses while a dialog is open, because Enter would answer it. |
-| `finish NAME` | Closes the tab and removes the worktree. Refuses while work is not committed or not pushed. |
+| `finish NAME` | Runs the project's `down` (`bot run down`, in the worktree) when the project has one, closes the tab and removes the worktree. Refuses while work is not committed or not pushed, or when `down` fails. `--keep` skips `down` and keeps the worktree. |
 | `specialists` | The skills on this machine with `capability: specialist` in their frontmatter. |
 | `watch` | The watcher. The other commands start it in a tab named `job-watcher`. |
 
@@ -239,7 +239,7 @@ A message stays unread until `handled` moves it, so a closed session loses none.
 looks at every pane and pull request, and adds a message when:
 
 - a dialog is open in a tab
-- a specialist stopped without a report
+- a specialist stopped without a report. A pane that goes idle within `BOT_JOB_REPORTED` seconds of a report waits for an answer, and is not a stop
 - a new job shows no sign of work
 - a program ended
 - a pull request merged, closed or failed its checks
@@ -259,6 +259,7 @@ Another forge gets no pull request messages.
 | `BOT_JOB_POLL` | 3 | seconds between two looks at the panes |
 | `BOT_JOB_SETTLE` | 6 | seconds a pane status must hold before it counts |
 | `BOT_JOB_SILENT` | 30 | seconds a new job may show no sign of work |
+| `BOT_JOB_REPORTED` | 60 | seconds after a report in which an idle pane is not a stop |
 | `BOT_JOB_PR_POLL` | 60 | seconds between two looks at the pull requests |
 | `BOT_JOB_WAIT` | 600 | seconds a message may wait before Keith gets a notification |
 

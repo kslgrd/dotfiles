@@ -37,6 +37,7 @@ STATE = os.path.abspath(os.path.expanduser(
 JOBS = os.path.join(STATE, "jobs")
 NEW = os.path.join(STATE, "inbox", "new")
 HANDLED = os.path.join(STATE, "inbox", "handled")
+SHOWN = os.path.join(STATE, "inbox", "shown")  # one empty file per message that `follow` has printed
 
 NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 REPORTS = ("working", "blocked", "review", "done", "failed")
@@ -54,6 +55,7 @@ POLL = seconds("BOT_JOB_POLL", 3)            # between two looks at the panes
 SETTLE = seconds("BOT_JOB_SETTLE", 6)        # how long a status must hold before it counts
 SILENT = seconds("BOT_JOB_SILENT", 30)       # how long a new job may show no sign of life
 PR_POLL = seconds("BOT_JOB_PR_POLL", 60)     # between two looks at the pull requests
+REPORTED = seconds("BOT_JOB_REPORTED", 60)   # how long after a report an idle pane is not a stop
 WAIT = seconds("BOT_JOB_WAIT", 600)          # how long a message may wait before Keith hears
 
 
@@ -486,12 +488,17 @@ def cmd_start(a):
     folder = os.path.realpath(os.path.expanduser(a.dir))
     if not os.path.isdir(folder):
         raise Problem("no folder %s" % folder)
+    a.harness = a.harness or os.environ.get("BOT_HARNESS") or "claude"  # as `bot` chooses
     if a.harness not in HARNESSES and not a.command:
         raise Problem("known harnesses: %s. For another, pass --command" % ", ".join(sorted(HARNESSES)))
 
     inside = run("git", "-C", folder, "rev-parse", "--show-toplevel")
     repo = inside.stdout.strip() if inside.returncode == 0 else None
     use_tree = bool(repo) and not a.no_worktree
+    if a.existing and not (a.branch and use_tree):
+        raise Problem("--existing continues a branch in a worktree: give --branch, and not --no-worktree")
+    if a.existing and a.base:
+        raise Problem("--existing starts at the branch's own tip, so it takes no --base")
     branch = (a.branch or "job/" + a.name) if use_tree else None
     here = job_dir(a.name)
     os.makedirs(JOBS, exist_ok=True)
@@ -505,14 +512,24 @@ def cmd_start(a):
         if use_tree:
             if git(repo, "branch", "--list", branch):
                 raise Problem("branch %s already exists" % branch)
-            if run("git", "-C", repo, "remote", "get-url", "origin").returncode == 0:
+            start_at = a.base or "HEAD"
+            if a.existing:
+                # Continue someone's branch, such as one with a pull request open. Track it.
+                if run("git", "-C", repo, "fetch", "origin", "+refs/heads/%s:refs/remotes/origin/%s" % (branch, branch),
+                       timeout=300).returncode:
+                    raise Problem("branch %s is not on the remote. Leave out --existing to start a new one" % branch)
+                start_at = "origin/" + branch
+            elif run("git", "-C", repo, "remote", "get-url", "origin").returncode == 0:
                 # Another machine may use the same name. A repository without network still works.
                 seen = run("git", "-C", repo, "ls-remote", "--heads", "origin", branch)
                 if seen.stdout.strip():
-                    raise Problem("branch %s already exists on the remote. Another machine may have this job" % branch)
+                    raise Problem("branch %s already exists on the remote. Another machine may have this job."
+                                  " To continue it, pass --existing" % branch)
             cwd = os.path.join(STATE, "worktrees", a.name)
             with locked("worktree"):  # git fails when two worktrees are added at once
-                git(repo, "worktree", "add", "-b", branch, cwd, a.base or "HEAD", timeout=300)
+                git(repo, "worktree", "add", "-b", branch, cwd, start_at, timeout=300)
+                if a.existing:
+                    git(repo, "branch", "--set-upstream-to=origin/" + branch, branch)
             made_tree = True
         brief = os.path.join(here, "brief.md")
         write(os.path.join(here, "task.md"), task)
@@ -540,7 +557,7 @@ def cmd_start(a):
             "name": a.name, "specialist": a.specialist, "harness": a.harness, "model": a.model, "item": item,
             "state": "working", "needs": "", "summary": "", "session": session, "block": None, "pid": None,
             "repo": repo, "cwd": cwd, "worktree": cwd if use_tree else None, "branch": branch,
-            "base": git(repo, "rev-parse", a.base or "HEAD") if use_tree else None,
+            "base": git(repo, "rev-parse", start_at) if use_tree else None,
             "machine": os.environ.get("BOT_MACHINE") or os.uname().nodename.split(".")[0], "pr": None, "pr_seen": {},
             "started": now(), "reported_at": None, "stopped_at": None, "seen_block": None,
         }
@@ -692,6 +709,8 @@ def cmd_handled(a):
                        os.path.join(HANDLED, os.path.basename(i) + ".json"))
         except FileNotFoundError:
             raise Problem("no unread message %s" % i)
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(os.path.join(SHOWN, os.path.basename(i)))
     print("handled %d" % len(ids))
 
 
@@ -767,6 +786,16 @@ def cmd_tell(a):
     print("told %s" % a.name)
 
 
+def stop_project(tree):
+    """Run the project's `down`, when it has one, so no stack keeps running from a folder that goes away."""
+    listing = run(os.path.join(HERE, "bot-run"), cwd=tree)
+    if listing.returncode or not re.search(r"^\s+down(\s|$)", listing.stdout, re.M):
+        return
+    r = run(os.path.join(HERE, "bot-run"), "down", cwd=tree, timeout=600)
+    if r.returncode:
+        raise Problem("`bot run down` failed in %s: %s. Fix that, or pass --keep" % (tree, one_line(r.stderr or r.stdout, 300)))
+
+
 def cmd_finish(a):
     j = load(a.name)
     if j["state"] in CLOSED:
@@ -780,6 +809,8 @@ def cmd_finish(a):
         if head != j["base"] and not merged and git(tree, "log", "--oneline", "HEAD", "--not", "--remotes"):
             raise Problem("%s has commits that are not pushed. Push them, or pass --keep" % j["branch"])
         delete = merged or head == j["base"]
+    if tree and os.path.isdir(tree) and not a.keep:
+        stop_project(tree)
     if j.get("block"):
         change(a.name, closing=True)  # the watcher must not report the tab that closes here
         try:
@@ -798,6 +829,8 @@ def cmd_finish(a):
             with contextlib.suppress(FileNotFoundError):
                 os.makedirs(HANDLED, exist_ok=True)
                 os.replace(os.path.join(NEW, m["id"] + ".json"), os.path.join(HANDLED, m["id"] + ".json"))
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(os.path.join(SHOWN, m["id"]))
     kept = tree if a.keep else ("branch " + j["branch"] if tree and not delete else "")
     print("finished %s%s" % (a.name, ". Kept " + kept if kept else ""))
 
@@ -812,13 +845,17 @@ def cmd_follow(a):
     lock = hold("follower")
     if not lock:
         raise Problem("another coordinator already listens on this machine")
-    told, warned = set(), False
+    told, warned, printed = set(), False, False
+    shown = set(os.listdir(SHOWN)) if a.once and os.path.isdir(SHOWN) else set()
     while True:
         for m in unread():
-            if m["id"] not in told:
+            if m["id"] not in told and m["id"] not in shown:
                 told.add(m["id"])
+                printed = True
                 print(show(m) + " Then run `bot job handled %s`." % m["id"], flush=True)
-        if a.once and told:
+                os.makedirs(SHOWN, exist_ok=True)
+                write(os.path.join(SHOWN, m["id"]), "")
+        if a.once and printed:
             return
         active = jobs()
         if active and not held("watcher"):
@@ -866,6 +903,8 @@ def look_at_pane(j):
         return
     if j.get("seen_block") and j.get("needs") == "Keith":
         change(name, needs="")
+    if j.get("reported_at") and (when(mark) - when(j["reported_at"])).total_seconds() < REPORTED:
+        return  # a specialist that has just reported waits at its prompt for the answer
     if p["state"] in ("done", "idle", "error") and j["state"] == "working" and j.get("stopped_at") != mark:
         # The pane says `done` for finished work and for a question in plain text alike.
         change(name, log="Stopped without a report.", stopped_at=mark, needs="coordinator")
@@ -1016,9 +1055,11 @@ def main():
     s.add_argument("--base", metavar="REF", help="start the branch here (default: HEAD)")
     s.add_argument("--no-worktree", action="store_true", help="work in the folder itself")
     s.add_argument("--branch", help="the job's branch (default: job/NAME)")
+    s.add_argument("--existing", action="store_true",
+                   help="continue --branch, which is already on the remote, in a new worktree that tracks it")
     s.add_argument("--session", metavar="NAME", help="Rex session (default: this one, else the project's name)")
     s.add_argument("--model")
-    s.add_argument("--harness", default="claude", help="claude or copilot (default: claude)")
+    s.add_argument("--harness", help="claude or copilot (default: BOT_HARNESS, else claude, as `bot` chooses)")
     s.add_argument("--command", metavar="SH", help='run this in place of the harness. "$1" is the prompt')
     s = add("report", cmd_report, "a specialist says how its job stands")
     s.add_argument("state", choices=REPORTS)
@@ -1045,7 +1086,8 @@ def main():
     s = add("handled", cmd_handled, "mark messages as handled")
     s.add_argument("ids", nargs="+", metavar="ID", help="message IDs, or `all`")
     s = add("follow", cmd_follow, "print each message as it arrives. A coordinator listens to this")
-    s.add_argument("--once", action="store_true", help="stop after the first messages")
+    s.add_argument("--once", action="store_true",
+                   help="stop after printing messages it has not printed before")
     s = add("finish", cmd_finish, "close the tab and remove the worktree. Refuses to lose work")
     s.add_argument("name")
     s.add_argument("--keep", action="store_true", help="keep the worktree and its branch")
