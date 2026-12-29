@@ -312,6 +312,26 @@ class JobTest(unittest.TestCase):
         self.pane("done")
         self.assertIn("STOPPED one", self.bot("follow", "--once"))
 
+    def test_an_idle_prompt_just_after_a_report_is_not_a_stop(self):
+        self.start()
+        self.bot("report", "working", "on it", env={"BOT_JOB": "one"})
+        self.pane("idle", ago=0.5)
+        self.quiet(0, seconds=1.5)
+
+    def test_follow_once_prints_a_message_once(self):
+        self.start()
+        self.stop_watcher()
+        self.bot("report", "done", "finished", env={"BOT_JOB": "one"})
+        self.assertIn("DONE one", self.bot("follow", "--once"))
+        proc = subprocess.Popen([BOT, "job", "follow", "--once"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                universal_newlines=True, env=self.env)
+        time.sleep(1.5)
+        self.assertIsNone(proc.poll(), "an unread message that was printed does not end it")
+        self.bot("report", "failed", "oops", env={"BOT_JOB": "one"})
+        out, _ = proc.communicate(timeout=10)
+        self.assertIn("FAILED one", out)
+        self.assertNotIn("DONE one", out)
+
     def test_many_starts_make_one_watcher(self):
         ps = [subprocess.Popen([BOT, "job", "start", "job-%d" % i, "--as", "developer", "--brief", self.brief,
                                 "--dir", self.repo, "--session", "test"], env=self.env,
@@ -405,6 +425,44 @@ class JobTest(unittest.TestCase):
     def test_start_refuses_bad_input(self):
         self.assertIn("lower-case", self.bot("start", "../x", "--as", "developer", "--brief", self.brief, ok=False))
         self.assertIn("developer", self.bot("start", "x", "--as", "nobody", "--brief", self.brief, ok=False))
+
+    def test_start_continues_an_existing_branch(self):
+        self.git(self.repo, "push", "-q", "origin", "HEAD:refs/heads/feature")
+        self.assertIn("--existing", self.start("one", "--branch", "feature", ok=False))
+        self.assertIn("not on the remote", self.start("one", "--branch", "nope", "--existing", ok=False))
+        self.assertIn("--branch", self.start("one", "--existing", ok=False))
+        self.start("one", "--branch", "feature", "--existing")
+        tree = self.job()["cwd"]
+        self.assertEqual(self.git(tree, "branch", "--show-current"), "feature")
+        self.assertEqual(self.git(tree, "rev-parse", "--abbrev-ref", "@{upstream}"), "origin/feature")
+        self.assertEqual(self.job()["base"], self.git(tree, "rev-parse", "HEAD"))
+        self.bot("finish", "one")
+        self.assertFalse(os.path.exists(tree))
+
+    def test_the_harness_follows_the_machine(self):
+        self.start("one", env={"BOT_HARNESS": "copilot"})
+        self.assertEqual(self.job()["harness"], "copilot")
+        self.start("two", "--harness", "claude", env={"BOT_HARNESS": "copilot"})
+        self.assertEqual(self.job("two")["harness"], "claude")
+
+    def test_finish_runs_the_projects_down_first(self):
+        if not shutil.which("just"):
+            self.skipTest("just is not installed")
+        with open(os.path.join(self.repo, "justfile"), "w") as f:
+            f.write("down:\n    test -d \"$PWD\" && touch \"%s\"\n" % os.path.join(self.tmp, "down-ran"))
+        self.git(self.repo, "add", "justfile")
+        self.git(self.repo, "commit", "-qm", "commands")
+        self.start()
+        self.bot("finish", "one")
+        self.assertTrue(os.path.exists(os.path.join(self.tmp, "down-ran")))
+        self.start("two")
+        with open(os.path.join(self.job("two")["cwd"], "justfile"), "w") as f:
+            f.write("down:\n    exit 1\n")
+        self.git(self.job("two")["cwd"], "commit", "-qam", "break")
+        self.git(self.job("two")["cwd"], "push", "-q", "origin", "job/two")
+        self.git(self.repo, "fetch", "-q")
+        self.assertIn("down", self.bot("finish", "two", ok=False))
+        self.assertTrue(os.path.isdir(self.job("two")["cwd"]), "the worktree stays")
 
     def test_tell_types_a_short_message_and_files_a_long_one(self):
         self.start()
