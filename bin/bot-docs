@@ -5,11 +5,14 @@ It checks what a script can check: links, paths and names. It cannot tell if an 
 still right. Python 3.9 and the standard library only. See bin/README.md.
 """
 import argparse
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import tarfile
+import tempfile
 
 RECORDS = {"adr", "adrs", "decisions", "plans"}  # these may name things that are gone or not built
 FENCE = re.compile(r"^\s*(```|~~~)")
@@ -34,6 +37,14 @@ def read(repo, path):
 
 
 EXAMPLE = re.compile(r"\be\.g\.|\bfor example\b", re.I)
+
+
+def ignores(repo, names):
+    """The names that Git ignores. A path inside a submodule makes a batch fail, so ask one by one."""
+    r = git(repo, "check-ignore", "--stdin", input="\n".join(names) + "\n")
+    if r.returncode in (0, 1):
+        return set(r.stdout.split("\n"))
+    return {n for n in names if git(repo, "check-ignore", "-q", "--", n).returncode == 0}
 
 
 def check(repo):
@@ -69,8 +80,7 @@ def check(repo):
                     maybe.append({"kind": "missing path", "file": doc, "line": n, "name": code})
 
     if maybe:  # a path that Git ignores is made by a build, so its absence says nothing
-        r = git(repo, "check-ignore", "--stdin", input="\n".join(m["name"] for m in maybe) + "\n")
-        ignored = set(r.stdout.split("\n"))
+        ignored = ignores(repo, sorted({m["name"] for m in maybe}))
         found += [m for m in maybe if m["name"] not in ignored]
 
     def named(name, outside):
@@ -96,11 +106,34 @@ def check(repo):
     return len(docs), sorted(found, key=lambda x: (x["file"], x["line"], x["name"]))
 
 
+def changed(repo, base):
+    """Files that differ from the merge base with BASE, including uncommitted and untracked ones."""
+    mb = git(repo, "merge-base", base, "HEAD")
+    if mb.returncode:
+        raise ValueError("no common history with %s" % base)
+    diff = git(repo, "diff", "--name-only", "-z", mb.stdout.strip()).stdout.split("\0")
+    new = git(repo, "ls-files", "-z", "--others", "--exclude-standard").stdout.split("\0")
+    return {f for f in diff + new if f}, mb.stdout.strip()
+
+
+def only_changed(repo, base, found):
+    """Faults in a changed file, and faults that the base did not have: a link to a moved file."""
+    files, commit = changed(repo, base)
+    with tempfile.TemporaryDirectory(prefix="bot-docs-base-") as tmp:
+        archive = subprocess.run(["git", "-C", repo, "archive", commit], stdout=subprocess.PIPE)
+        with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as t:
+            t.extractall(tmp, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))
+        git(tmp, "init", "-q")
+        old = {(x["kind"], x["file"], x["name"]) for x in check(tmp)[1]}
+    return [x for x in found if x["file"] in files or (x["kind"], x["file"], x["name"]) not in old]
+
+
 def main():
     p = argparse.ArgumentParser(prog="bot docs", description="Find documents that do not match their repository.")
     sub = p.add_subparsers(dest="cmd", metavar="COMMAND")
     s = sub.add_parser("check", help="broken links, paths that are gone, and things no document names")
     s.add_argument("path", nargs="?", default=".")
+    s.add_argument("--changed", metavar="BASE", help="only faults in files changed since BASE, or caused by the change")
     s.add_argument("--json", action="store_true")
     a = p.parse_args()
     if not a.cmd:
@@ -114,6 +147,12 @@ def main():
         print("bot docs: %s is not in a Git repository" % a.path, file=sys.stderr)
         return 2
     count, found = check(top.stdout.rstrip("\n"))
+    if a.changed:
+        try:
+            found = only_changed(top.stdout.rstrip("\n"), a.changed, found)
+        except ValueError as e:
+            print("bot docs: %s" % e, file=sys.stderr)
+            return 2
     if a.json:
         print(json.dumps({"documents": count, "found": found}, indent=1))
     else:

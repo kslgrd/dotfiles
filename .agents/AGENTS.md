@@ -45,8 +45,9 @@ A living document says what exists now. Keep it true while you work.
 5. When something new has several parts, write one overview that explains how they fit.
 6. Work is not finished while a document it touches is wrong. Say which document you changed, or
    why none needed it.
-7. Run `bot docs check` in a repository before you hand over a change. Fix what your change broke.
-   Report older faults, and leave them.
+7. Run `bot docs check --changed BASE` in a repository before you hand over a change, with `BASE`
+   the branch you will merge into, such as `origin/main`. It shows only the faults in your files
+   and the ones your change caused. Fix those. Report older faults, and leave them.
 
 ## Where things belong
 

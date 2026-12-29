@@ -181,10 +181,15 @@ defines the properties.
 Run it at the start of a session. Work that lives only in a session's context is lost when the
 session ends.
 
-### `bot docs check [PATH]`
+### `bot docs check [PATH] [--changed BASE]`
 
 Compares the documents of a Git repository with its files. `PATH` defaults to the current
 directory. Exits non-zero when it finds something. Add `--json` for machine-readable output.
+
+Add `--changed BASE`, such as `--changed origin/main`, to report only what a branch did: faults in
+files that differ from the merge base with `BASE` (committed, uncommitted or untracked), and faults
+that the base did not have, such as a link from an unchanged file to a file the branch moved or
+deleted. Older faults in other files stay unreported.
 
 | Finds | Meaning |
 |---|---|
